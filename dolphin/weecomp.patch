@@ -1,0 +1,1062 @@
+diff --git a/CMake/DolphinDisableWarnings.cmake b/CMake/DolphinDisableWarnings.cmake
+index 72539ef..190a2c8 100644
+--- a/CMake/DolphinDisableWarnings.cmake
++++ b/CMake/DolphinDisableWarnings.cmake
+@@ -1,5 +1,8 @@
+ function(dolphin_disable_warnings target)
+   get_target_property(target_flags ${target} COMPILE_OPTIONS)
++  if (NOT target_flags)
++    set(target_flags "")
++  endif()
+   set(new_flags)
+   foreach(flag IN LISTS target_flags)
+     # all warning flags start with "/W" or "/w" or "-W" or "-w"
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f0bbf03..c4d3a26 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -645,7 +645,7 @@ if(ENABLE_VULKAN)
+   endif()
+ endif()
+ 
+-if(NOT (WIN32 AND _M_ARM_64))
++if(NOT (WIN32 AND _M_ARM_64) AND NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
+   # OpenGL is available on all platforms except windows-arm64
+   add_definitions(-DHAS_OPENGL)
+ endif()
+@@ -697,7 +697,7 @@ if(ENABLE_CUBEB)
+   add_definitions(-DHAVE_CUBEB)
+ endif()
+ 
+-if(NOT ANDROID)
++if(NOT ANDROID AND NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
+   dolphin_find_optional_system_library(LibUSB Externals/libusb)
+   add_definitions(-D__LIBUSB__)
+ endif()
+@@ -718,7 +718,7 @@ dolphin_find_optional_system_library(MBEDTLS Externals/mbedtls 2.28)
+ 
+ dolphin_find_optional_system_library(CURL Externals/curl)
+ 
+-if(NOT ANDROID)
++if(NOT ANDROID AND NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
+   dolphin_find_optional_system_library(HIDAPI Externals/hidapi)
+ endif()
+ 
+diff --git a/Source/Core/AudioCommon/AudioCommon.cpp b/Source/Core/AudioCommon/AudioCommon.cpp
+index 6560f41..4c67e1b 100644
+--- a/Source/Core/AudioCommon/AudioCommon.cpp
++++ b/Source/Core/AudioCommon/AudioCommon.cpp
+@@ -9,6 +9,13 @@
+ #include "AudioCommon/CubebStream.h"
+ #include "AudioCommon/Mixer.h"
+ #include "AudioCommon/NullSoundStream.h"
++#if defined(__APPLE__)
++#include <TargetConditionals.h>
++#endif
++#if defined(__APPLE__) && TARGET_OS_TV
++#include "Core/WiiRecomp/tvos/AudioUnitStream.h"
++#define WIIRECOMP_AUDIOUNIT 1
++#endif
+ #include "AudioCommon/OpenALStream.h"
+ #include "AudioCommon/OpenSLESStream.h"
+ #include "AudioCommon/WASAPIStream.h"
+@@ -32,6 +39,10 @@ static std::unique_ptr<SoundStream> CreateSoundStreamForBackend(std::string_view
+     return std::make_unique<OpenALStream>();
+   else if (backend == BACKEND_NULLSOUND)
+     return std::make_unique<NullSound>();
++#ifdef WIIRECOMP_AUDIOUNIT
++  else if (backend == BACKEND_AUDIOUNIT)
++    return std::make_unique<AudioUnitStream>();
++#endif
+   else if (backend == BACKEND_OPENSLES && OpenSLESStream::IsValid())
+     return std::make_unique<OpenSLESStream>();
+   else if (backend == BACKEND_WASAPI && WASAPIStream::IsValid())
+@@ -90,6 +101,8 @@ std::string GetDefaultSoundBackend()
+ {
+ #if defined(ANDROID)
+   return BACKEND_OPENSLES;
++#elif defined(WIIRECOMP_AUDIOUNIT)
++  return BACKEND_AUDIOUNIT;
+ #else
+   if (CubebStream::IsValid())
+     return BACKEND_CUBEB;
+@@ -107,6 +120,9 @@ std::vector<std::string> GetSoundBackends()
+   std::vector<std::string> backends;
+ 
+   backends.emplace_back(BACKEND_NULLSOUND);
++#ifdef WIIRECOMP_AUDIOUNIT
++  backends.emplace_back(BACKEND_AUDIOUNIT);
++#endif
+   if (CubebStream::IsValid())
+     backends.emplace_back(BACKEND_CUBEB);
+   if (OpenALStream::IsValid())
+diff --git a/Source/Core/AudioCommon/CMakeLists.txt b/Source/Core/AudioCommon/CMakeLists.txt
+index b98f1b3..a44bc4f 100644
+--- a/Source/Core/AudioCommon/CMakeLists.txt
++++ b/Source/Core/AudioCommon/CMakeLists.txt
+@@ -15,6 +15,15 @@ add_library(audiocommon
+   WaveFile.h
+ )
+ 
++if(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++  # WiiRecomp: Tonausgang über RemoteIO
++  target_sources(audiocommon PRIVATE
++    ../Core/WiiRecomp/tvos/AudioUnitStream.h
++    ../Core/WiiRecomp/tvos/AudioUnitStream.mm
++  )
++  target_compile_options(audiocommon PRIVATE -fobjc-arc)
++endif()
++
+ if(ENABLE_CUBEB)
+   message(STATUS "Cubeb found, enabling Cubeb sound backend")
+   target_sources(audiocommon PRIVATE
+diff --git a/Source/Core/CMakeLists.txt b/Source/Core/CMakeLists.txt
+index 3349637..8278629 100644
+--- a/Source/Core/CMakeLists.txt
++++ b/Source/Core/CMakeLists.txt
+@@ -108,3 +108,10 @@ if (APPLE AND ENABLE_QT)
+       "${DOLPHIN_MAC_BUNDLE}")
+   endif()
+ endif()
++
++# WiiRecomp
++if(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++  add_subdirectory(WiiRecompTvOS)
++else()
++  add_subdirectory(WiiRecompGen)
++endif()
+diff --git a/Source/Core/Common/CMakeLists.txt b/Source/Core/Common/CMakeLists.txt
+index 1526eed..1d134dc 100644
+--- a/Source/Core/Common/CMakeLists.txt
++++ b/Source/Core/Common/CMakeLists.txt
+@@ -319,7 +319,7 @@ if(WIN32)
+     WindowsDevice.h
+     WindowsRegistry.cpp
+   )
+-elseif(APPLE)
++elseif(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
+   target_sources(common PRIVATE
+     GL/GLInterface/AGL.h
+     GL/GLInterface/AGL.mm
+diff --git a/Source/Core/Common/FileUtil.cpp b/Source/Core/Common/FileUtil.cpp
+index 50d6b03..c447ef2 100644
+--- a/Source/Core/Common/FileUtil.cpp
++++ b/Source/Core/Common/FileUtil.cpp
+@@ -44,6 +44,7 @@
+ 
+ #if defined(__APPLE__)
+ #include <CoreFoundation/CFBundle.h>
++#include <TargetConditionals.h>
+ #include <CoreFoundation/CFString.h>
+ #include <CoreFoundation/CFURL.h>
+ #include <mach-o/dyld.h>
+@@ -699,7 +700,9 @@ std::string GetBundleDirectory()
+   }
+ 
+   bool is_translocated = false;
+-  s_is_translocated_url(bundle_ref, &is_translocated, nullptr);
++  // WiiRecomp: auf tvOS/iOS gibt es SecTranslocate nicht (Zeiger bleiben leer)
++  if (s_is_translocated_url && s_create_orig_path)
++    s_is_translocated_url(bundle_ref, &is_translocated, nullptr);
+ 
+   if (is_translocated)
+   {
+@@ -773,7 +776,10 @@ static std::string CreateSysDirectoryPath()
+ 
+   std::string sys_directory;
+ 
+-#if defined(__APPLE__)
++#if defined(__APPLE__) && TARGET_OS_TV
++  // WiiRecomp: tvOS-Bundles sind flach, Sys liegt direkt im Bundle
++  sys_directory = GetBundleDirectory() + DIR_SEP SYS_FOLDER_NAME DIR_SEP;
++#elif defined(__APPLE__)
+   sys_directory = GetBundleDirectory() + DIR_SEP SYSDATA_DIR DIR_SEP;
+ #elif defined ANDROID
+   sys_directory = s_android_sys_directory + DIR_SEP;
+diff --git a/Source/Core/Common/FilesystemWatcher.cpp b/Source/Core/Common/FilesystemWatcher.cpp
+index 9497023..9ee7c98 100644
+--- a/Source/Core/Common/FilesystemWatcher.cpp
++++ b/Source/Core/Common/FilesystemWatcher.cpp
+@@ -3,6 +3,28 @@
+ 
+ #include "Common/FilesystemWatcher.h"
+ 
++#if defined(__APPLE__)
++#include <TargetConditionals.h>
++#endif
++#if defined(__APPLE__) && TARGET_OS_TV
++// WiiRecomp: tvOS hat keine Dateiüberwachung (FSEvents) – Watcher tut nichts
++namespace wtr
++{
++inline namespace watcher
++{
++class watch
++{
++};
++}  // namespace watcher
++}  // namespace wtr
++namespace Common
++{
++FilesystemWatcher::FilesystemWatcher() = default;
++FilesystemWatcher::~FilesystemWatcher() = default;
++void FilesystemWatcher::Watch(const std::string&) {}
++void FilesystemWatcher::Unwatch(const std::string&) {}
++}  // namespace Common
++#else
+ #include <wtr/watcher.hpp>
+ 
+ #include "Common/Logging/Log.h"
+@@ -65,3 +87,4 @@ void FilesystemWatcher::Unwatch(const std::string& path)
+   m_watched_paths.erase(path);
+ }
+ }  // namespace Common
++#endif  // TARGET_OS_TV
+diff --git a/Source/Core/Common/GL/GLContext.cpp b/Source/Core/Common/GL/GLContext.cpp
+index eef6896..d847211 100644
+--- a/Source/Core/Common/GL/GLContext.cpp
++++ b/Source/Core/Common/GL/GLContext.cpp
+@@ -6,6 +6,9 @@
+ #include "Common/GL/GLContext.h"
+ 
+ #if defined(__APPLE__)
++#include <TargetConditionals.h>
++#endif
++#if defined(__APPLE__) && TARGET_OS_OSX
+ #include "Common/GL/GLInterface/AGL.h"
+ #endif
+ #if defined(_WIN32)
+@@ -79,7 +82,7 @@ std::unique_ptr<GLContext> GLContext::Create(const WindowSystemInfo& wsi, bool s
+                                              bool prefer_gles)
+ {
+   std::unique_ptr<GLContext> context;
+-#if defined(__APPLE__)
++#if defined(__APPLE__) && TARGET_OS_OSX
+   if (wsi.type == WindowSystemType::MacOS || wsi.type == WindowSystemType::Headless)
+     context = std::make_unique<GLContextAGL>();
+ #endif
+diff --git a/Source/Core/Common/MemoryUtil.cpp b/Source/Core/Common/MemoryUtil.cpp
+index 0d66890..91a7c38 100644
+--- a/Source/Core/Common/MemoryUtil.cpp
++++ b/Source/Core/Common/MemoryUtil.cpp
+@@ -3,6 +3,10 @@
+ 
+ #include "Common/MemoryUtil.h"
+ 
++#ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
++
+ #include <cstddef>
+ #include <cstdlib>
+ 
+@@ -16,7 +20,7 @@
+ #else
+ #include <stdio.h>
+ #include <sys/mman.h>
+-#if defined(_M_ARM_64) && defined(__APPLE__)
++#if defined(_M_ARM_64) && defined(__APPLE__) && !TARGET_OS_TV
+ #include <pthread.h>
+ #endif
+ #if defined __APPLE__ || defined __FreeBSD__ || defined __OpenBSD__ || defined __NetBSD__
+@@ -93,7 +97,7 @@ static int& JITPageWriteNestCounter()
+ // Allows a thread to write to executable memory, but not execute the data.
+ void JITPageWriteEnableExecuteDisable()
+ {
+-#if defined(_M_ARM_64) && defined(__APPLE__)
++#if defined(_M_ARM_64) && defined(__APPLE__) && !TARGET_OS_TV
+   if (JITPageWriteNestCounter() == 0)
+   {
+     pthread_jit_write_protect_np(0);
+@@ -112,7 +116,7 @@ void JITPageWriteDisableExecuteEnable()
+   if (JITPageWriteNestCounter() < 0)
+     PanicAlertFmt("JITPageWriteNestCounter() underflowed");
+ 
+-#if defined(_M_ARM_64) && defined(__APPLE__)
++#if defined(_M_ARM_64) && defined(__APPLE__) && !TARGET_OS_TV
+   if (JITPageWriteNestCounter() == 0)
+   {
+     pthread_jit_write_protect_np(1);
+diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
+index 93102fa..f40bad7 100644
+--- a/Source/Core/Core/CMakeLists.txt
++++ b/Source/Core/Core/CMakeLists.txt
+@@ -542,6 +542,10 @@ add_library(core
+   PowerPC/JitCommon/JitBase.cpp
+   PowerPC/JitCommon/JitBase.h
+   PowerPC/JitCommon/JitCache.cpp
++  PowerPC/JitCommon/BlockRecorder.cpp
++  WiiRecomp/WiiRecomp.h
++  WiiRecomp/WiiRecompRuntime.cpp
++  PowerPC/JitCommon/BlockRecorder.h
+   PowerPC/JitCommon/JitCache.h
+   PowerPC/JitInterface.cpp
+   PowerPC/JitInterface.h
+@@ -690,8 +694,6 @@ PUBLIC
+   pugixml
+   sfml-network
+   videonull
+-  videoogl
+-  videosoftware
+ 
+ PRIVATE
+   FatFs
+@@ -701,6 +703,11 @@ PRIVATE
+   ZLIB::ZLIB
+ )
+ 
++# WiiRecomp: tvOS ohne OpenGL- und Software-Backend
++if(NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++  target_link_libraries(core PUBLIC videoogl videosoftware)
++endif()
++
+ if(LIBUDEV_FOUND)
+   target_include_directories(core PRIVATE ${LIBUDEV_INCLUDE_DIR})
+   target_link_libraries(core PRIVATE ${LIBUDEV_LIBRARY})
+diff --git a/Source/Core/Core/MemTools.cpp b/Source/Core/Core/MemTools.cpp
+index a7919fb..c8405b3 100644
+--- a/Source/Core/Core/MemTools.cpp
++++ b/Source/Core/Core/MemTools.cpp
+@@ -22,6 +22,13 @@
+ #ifdef _WIN32
+ #include "Common/Assert.h"
+ #endif
++#if defined(__APPLE__)
++#include <TargetConditionals.h>
++#if TARGET_OS_TV
++#define USE_SIGACTION_ON_APPLE  // WiiRecomp: kein Mach-Exception-Port auf tvOS
++#define WIIRECOMP_NO_FAULT_HANDLER  // ohne Fastmem nicht nötig
++#endif
++#endif
+ #if defined(__APPLE__) && !defined(USE_SIGACTION_ON_APPLE)
+ #include "Common/Thread.h"
+ #endif
+@@ -256,7 +263,7 @@ bool IsExceptionHandlerSupported()
+   return true;
+ }
+ 
+-#elif defined(_POSIX_VERSION) && !defined(_M_GENERIC)
++#elif defined(_POSIX_VERSION) && !defined(_M_GENERIC) && !defined(WIIRECOMP_NO_FAULT_HANDLER)
+ 
+ static struct sigaction old_sa_segv;
+ #if defined(__APPLE__)
+diff --git a/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp b/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp
+index 5717ba1..740f3d6 100644
+--- a/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp
++++ b/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp
+@@ -17,6 +17,7 @@
+ #include "Core/CoreTiming.h"
+ #include "Core/HLE/HLE.h"
+ #include "Core/HW/CPU.h"
++#include "Core/HW/GPFifo.h"
+ #include "Core/Host.h"
+ #include "Core/PowerPC/Gekko.h"
+ #include "Core/PowerPC/Interpreter/Interpreter.h"
+@@ -24,6 +25,7 @@
+ #include "Core/PowerPC/PPCAnalyst.h"
+ #include "Core/PowerPC/PowerPC.h"
+ #include "Core/System.h"
++#include "Core/WiiRecomp/Diagnose.h"
+ 
+ CachedInterpreter::CachedInterpreter(Core::System& system) : JitBase(system), m_block_cache(*this)
+ {
+@@ -50,6 +52,10 @@ bool CachedInterpreter::Init()
+   code_block.m_gpa = &js.gpa;
+   code_block.m_fpa = &js.fpa;
+ 
++  m_aot_ctx = {&m_system.GetInterpreter(), &m_system.GetPowerPC(), &m_system.GetMMU(),
++               &m_system.GetMemory(), &m_system.GetGPFifo(), nullptr, nullptr,
++               &m_system.GetCoreTiming()};
++
+   return true;
+ }
+ 
+@@ -103,6 +109,7 @@ void CachedInterpreter::Run()
+     // Start new timing slice
+     // NOTE: Exceptions may change PC
+     core_timing.Advance();
++    WiiRecomp::MaybeDumpHash();
+ 
+     do
+     {
+@@ -226,6 +233,65 @@ s32 CachedInterpreter::CheckIdle(PowerPC::PowerPCState& ppc_state,
+   return sizeof(AnyCallback) + sizeof(operands);
+ }
+ 
++s32 CachedInterpreter::AotBlock(PowerPC::PowerPCState& ppc_state,
++                                const AotBlockOperands& operands)
++{
++  static const bool validate = WiiRecomp::ValidationEnabled();
++  const bool ok = validate ? WiiRecomp::ValidateBlock(ppc_state, *operands.ctx, *operands.block) :
++                             operands.block->fn(ppc_state, *operands.ctx);
++  if (ok && operands.idle_timing &&
++      ppc_state.pc == operands.idle_pc)
++  {
++    operands.idle_timing->Idle();
++  }
++  return 0;
++}
++
++bool CachedInterpreter::UseAotBlock(u32 em_address, const WiiRecomp::Block& aot)
++{
++  auto& memory = m_system.GetMemory();
++  m_aot_ctx.lpages = reinterpret_cast<u8* const*>(memory.GetLogicalPageMappingsBase());
++  m_aot_ctx.ppages = reinterpret_cast<u8* const*>(memory.GetPhysicalPageMappingsBase());
++  auto& mmu = m_system.GetMMU();
++  std::vector<u32> words(aot.num_instructions);
++  std::vector<u32> phys(aot.num_instructions);
++  for (u32 i = 0; i < aot.num_instructions; ++i)
++  {
++    const auto r = mmu.TryReadInstruction(em_address + 4 * i);
++    if (!r.valid)
++      return false;
++    words[i] = r.hex;
++    phys[i] = r.physical_address;
++  }
++  if (WiiRecomp::HashInstructions(words.data(), aot.num_instructions) != aot.hash)
++    return false;
++  for (u32 i = 0; i < aot.num_instructions; ++i)
++  {
++    if (HLE::TryReplaceFunction(m_ppc_symbol_db, em_address + 4 * i, PowerPC::CoreMode::JIT))
++      return false;
++  }
++  for (u32 p : phys)
++    code_block.m_physical_addresses.insert(p, p + 4);
++
++  // Leerlaufschleife (vom Analyzer erkannt) wie CheckIdle behandeln
++  const u32 last = em_address + 4 * (aot.num_instructions - 1);
++  bool idle = false;
++  for (u32 i = 0; i < code_block.m_num_instructions; ++i)
++  {
++    if (m_code_buffer[i].address == last &&
++        m_code_buffer[i].branchAction == PPCAnalyst::BranchAction::IdleLoop)
++      idle = true;
++  }
++  if ((js.curBlock->feature_flags & (FEATURE_FLAG_MSR_DR | FEATURE_FLAG_MSR_IR | FEATURE_FLAG_PERFMON)) ==
++      (FEATURE_FLAG_MSR_DR | FEATURE_FLAG_MSR_IR))
++  {
++    js.curBlock->aot_index = WiiRecomp::OnBlockCreated(aot);
++  }
++  Write(AotBlock, {&aot, &m_aot_ctx, idle ? &m_system.GetCoreTiming() : nullptr, em_address,
++                   em_address});
++  return true;
++}
++
+ bool CachedInterpreter::HandleFunctionHooking(u32 address)
+ {
+   // CachedInterpreter inherits from JitBase and is considered a JIT by relevant code.
+@@ -360,6 +426,16 @@ bool CachedInterpreter::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
+   auto& cpu = m_system.GetCPU();
+   auto& breakpoints = power_pc.GetBreakPoints();
+ 
++  if (const WiiRecomp::Block* aot = WiiRecomp::FindBlock(em_address))
++  {
++    if (UseAotBlock(em_address, *aot))
++    {
++      WiiRecomp::NoteHit(em_address);
++      return !HasWriteFailed();
++    }
++  }
++  WiiRecomp::NoteMiss(em_address);
++
+   if (IsProfilingEnabled())
+     Write(StartProfiledBlock, {js.curBlock->profile_data.get()});
+ 
+diff --git a/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.h b/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.h
+index 87d0b5c..dccc729 100644
+--- a/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.h
++++ b/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.h
+@@ -11,6 +11,7 @@
+ #include "Core/PowerPC/CachedInterpreter/CachedInterpreterEmitter.h"
+ #include "Core/PowerPC/JitCommon/JitBase.h"
+ #include "Core/PowerPC/PPCAnalyst.h"
++#include "Core/WiiRecomp/WiiRecomp.h"
+ 
+ namespace CoreTiming
+ {
+@@ -61,6 +62,7 @@ private:
+   void ExecuteOneBlock();
+ 
+   bool HandleFunctionHooking(u32 address);
++  bool UseAotBlock(u32 em_address, const WiiRecomp::Block& aot);
+   void WriteEndBlock();
+ 
+   // Finds a free memory region and sets the code emitter to point at that region.
+@@ -81,6 +83,7 @@ private:
+   struct WriteBrokenBlockNPCOperands;
+   struct CheckHaltOperands;
+   struct CheckIdleOperands;
++  struct AotBlockOperands;
+ 
+   static s32 StartProfiledBlock(PowerPC::PowerPCState& ppc_state,
+                                 const StartProfiledBlockOperands& operands);
+@@ -110,6 +113,10 @@ private:
+   static s32 CheckBreakpoint(std::ostream& stream, const CheckHaltOperands& operands);
+   static s32 CheckIdle(PowerPC::PowerPCState& ppc_state, const CheckIdleOperands& operands);
+   static s32 CheckIdle(std::ostream& stream, const CheckIdleOperands& operands);
++  static s32 AotBlock(PowerPC::PowerPCState& ppc_state, const AotBlockOperands& operands);
++  static s32 AotBlock(std::ostream& stream, const AotBlockOperands& operands);
++
++  WiiRecomp::Ctx m_aot_ctx{};
+ 
+   Common::RangeSizeSet<u8*> m_free_ranges;
+   CachedInterpreterBlockCache m_block_cache;
+@@ -174,3 +181,12 @@ struct CachedInterpreter::CheckIdleOperands
+   CoreTiming::CoreTimingManager& core_timing;
+   u32 idle_pc;
+ };
++
++struct CachedInterpreter::AotBlockOperands
++{
++  const WiiRecomp::Block* block;
++  const WiiRecomp::Ctx* ctx;
++  CoreTiming::CoreTimingManager* idle_timing;
++  u32 idle_pc;
++  u32 address;
++};
+diff --git a/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreterBlockCache.cpp b/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreterBlockCache.cpp
+index 8dcac6d..2b6b9cb 100644
+--- a/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreterBlockCache.cpp
++++ b/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreterBlockCache.cpp
+@@ -5,6 +5,7 @@
+ 
+ #include "Core/PowerPC/CachedInterpreter/CachedInterpreterEmitter.h"
+ #include "Core/PowerPC/JitCommon/JitBase.h"
++#include "Core/WiiRecomp/WiiRecomp.h"
+ 
+ CachedInterpreterBlockCache::CachedInterpreterBlockCache(JitBase& jit) : JitBaseBlockCache{jit}
+ {
+@@ -19,6 +20,11 @@ bool CachedInterpreterBlockCache::Init()
+ void CachedInterpreterBlockCache::DestroyBlock(JitBlock& block)
+ {
+   JitBaseBlockCache::DestroyBlock(block);
++  if (block.aot_index >= 0)
++  {
++    WiiRecomp::OnBlockDestroyed(static_cast<u32>(block.aot_index));
++    block.aot_index = -1;
++  }
+ 
+   if (block.near_begin != block.near_end)
+     m_ranges_to_free_on_next_codegen.emplace_back(block.near_begin, block.near_end);
+diff --git a/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter_Disassembler.cpp b/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter_Disassembler.cpp
+index 6653297..4eb1fe2 100644
+--- a/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter_Disassembler.cpp
++++ b/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter_Disassembler.cpp
+@@ -91,6 +91,13 @@ s32 CachedInterpreter::CheckIdle(std::ostream& stream, const CheckIdleOperands&
+ 
+ static std::once_flag s_sorted_lookup_flag;
+ 
++s32 CachedInterpreter::AotBlock(std::ostream& stream, const AotBlockOperands& operands)
++{
++  fmt::println(stream, "aot_block(address = {:#010x}, idle = {})", operands.address,
++               operands.idle_timing != nullptr);
++  return sizeof(AnyCallback) + sizeof(operands);
++}
++
+ std::size_t CachedInterpreter::Disassemble(const JitBlock& block, std::ostream& stream)
+ {
+   using LookupKV = std::pair<AnyCallback, AnyDisassemble>;
+@@ -114,6 +121,7 @@ std::size_t CachedInterpreter::Disassemble(const JitBlock& block, std::ostream&
+       LOOKUP_KV(CachedInterpreter::CheckFPU),
+       LOOKUP_KV(CachedInterpreter::CheckBreakpoint),
+       LOOKUP_KV(CachedInterpreter::CheckIdle),
++      LOOKUP_KV(CachedInterpreter::AotBlock),
+   });
+ 
+ #undef LOOKUP_KV
+diff --git a/Source/Core/Core/PowerPC/JitCommon/BlockRecorder.cpp b/Source/Core/Core/PowerPC/JitCommon/BlockRecorder.cpp
+new file mode 100644
+index 0000000..15da0a3
+--- /dev/null
++++ b/Source/Core/Core/PowerPC/JitCommon/BlockRecorder.cpp
+@@ -0,0 +1,100 @@
++// WiiRecomp: zeichnet jeden übersetzten PowerPC-Block auf (Abdeckung für die Vorübersetzung).
++//
++// Dateiformat (alles little endian, Datensätze hintereinander):
++//   'B' u32 ea, u32 flags, u32 n, n * (u32 adresse, u32 instruktion)
++//   'M' u32 anzahl, anzahl * (u32 id, u32 kopf, u32 nsek, nsek * (u32 adresse, u32 groesse))
++//       Modulliste (OSModuleInfo-Kette ab 0x800030C8), geschrieben bei jeder Änderung.
++
++#include "Core/PowerPC/JitCommon/BlockRecorder.h"
++
++#include <cstdio>
++#include <cstdlib>
++#include <mutex>
++#include <vector>
++
++#include "Common/Swap.h"
++#include "Core/HW/Memmap.h"
++#include "Core/System.h"
++
++namespace WiiRecomp
++{
++namespace
++{
++std::mutex s_lock;
++FILE* s_file = nullptr;
++bool s_checked = false;
++std::vector<u32> s_last_modules;
++
++void Put(u32 v)
++{
++  std::fwrite(&v, 4, 1, s_file);
++}
++
++bool ReadRam(Memory::MemoryManager& mem, u32 ea, u32* out)
++{
++  const u32 phys = ea & 0x3FFFFFFF;
++  if (!mem.GetRAM() || phys + 4 > mem.GetRamSizeReal())
++    return false;
++  *out = Common::swap32(mem.GetRAM() + phys);
++  return true;
++}
++
++void RecordModules()
++{
++  auto& mem = Core::System::GetInstance().GetMemory();
++  std::vector<u32> mods;  // flach: id, kopf, nsek, (adr, groesse)*
++  u32 count = 0;
++  u32 head = 0;
++  if (!ReadRam(mem, 0x800030C8, &head))
++    return;
++  for (u32 m = head; m != 0 && count < 64; ++count)
++  {
++    u32 id, next, nsek, sekinfo;
++    if (!ReadRam(mem, m + 0x00, &id) || !ReadRam(mem, m + 0x04, &next) ||
++        !ReadRam(mem, m + 0x0C, &nsek) || !ReadRam(mem, m + 0x10, &sekinfo) || nsek > 64)
++      return;
++    mods.insert(mods.end(), {id, m, nsek});
++    for (u32 s = 0; s < nsek; ++s)
++    {
++      u32 adr = 0, gr = 0;
++      ReadRam(mem, sekinfo + 8 * s, &adr);
++      ReadRam(mem, sekinfo + 8 * s + 4, &gr);
++      mods.insert(mods.end(), {adr, gr});
++    }
++    m = next;
++  }
++  if (mods == s_last_modules)
++    return;
++  s_last_modules = mods;
++  std::fputc('M', s_file);
++  Put(count);
++  for (u32 v : mods)
++    Put(v);
++}
++}  // namespace
++
++void RecordBlock(u32 effective_address, u32 feature_flags, const PPCAnalyst::CodeBuffer& code,
++                 u32 num_instructions)
++{
++  std::lock_guard lk(s_lock);
++  if (!s_checked)
++  {
++    s_checked = true;
++    if (const char* path = std::getenv("WIIRECOMP_AUFZEICHNUNG"))
++      s_file = std::fopen(path, "wb");
++  }
++  if (!s_file)
++    return;
++  RecordModules();
++  std::fputc('B', s_file);
++  Put(effective_address);
++  Put(feature_flags);
++  Put(num_instructions);
++  for (u32 i = 0; i < num_instructions; ++i)
++  {
++    Put(code[i].address);
++    Put(code[i].inst.hex);
++  }
++  std::fflush(s_file);
++}
++}  // namespace WiiRecomp
+diff --git a/Source/Core/Core/PowerPC/JitCommon/BlockRecorder.h b/Source/Core/Core/PowerPC/JitCommon/BlockRecorder.h
+new file mode 100644
+index 0000000..a35ac0a
+--- /dev/null
++++ b/Source/Core/Core/PowerPC/JitCommon/BlockRecorder.h
+@@ -0,0 +1,12 @@
++// WiiRecomp: zeichnet jeden übersetzten PowerPC-Block auf (Abdeckung für die Vorübersetzung).
++#pragma once
++
++#include "Common/CommonTypes.h"
++#include "Core/PowerPC/PPCAnalyst.h"
++
++namespace WiiRecomp
++{
++// Aktiv, wenn die Umgebungsvariable WIIRECOMP_AUFZEICHNUNG auf eine Datei zeigt.
++void RecordBlock(u32 effective_address, u32 feature_flags, const PPCAnalyst::CodeBuffer& code,
++                 u32 num_instructions);
++}  // namespace WiiRecomp
+diff --git a/Source/Core/Core/PowerPC/JitCommon/JitCache.cpp b/Source/Core/Core/PowerPC/JitCommon/JitCache.cpp
+index 35a9b96..2a33905 100644
+--- a/Source/Core/Core/PowerPC/JitCommon/JitCache.cpp
++++ b/Source/Core/Core/PowerPC/JitCommon/JitCache.cpp
+@@ -20,6 +20,7 @@
+ #include "Core/Core.h"
+ #include "Core/Host.h"
+ #include "Core/PowerPC/Gekko.h"
++#include "Core/PowerPC/JitCommon/BlockRecorder.h"
+ #include "Core/PowerPC/JitCommon/JitBase.h"
+ #include "Core/PowerPC/MMU.h"
+ #include "Core/PowerPC/PPCSymbolDB.h"
+@@ -170,6 +171,8 @@ void JitBaseBlockCache::FinalizeBlock(JitBlock& block, bool block_link,
+   block.physical_addresses = code_block.m_physical_addresses;
+ 
+   block.originalSize = code_block.m_num_instructions;
++  WiiRecomp::RecordBlock(block.effectiveAddress, static_cast<u32>(block.feature_flags), code_buffer,
++                         block.originalSize);
+   if (m_jit.IsDebuggingEnabled())
+   {
+     // TODO C++23: Can do this all in one statement with `std::vector::assign_range`.
+diff --git a/Source/Core/Core/PowerPC/JitCommon/JitCache.h b/Source/Core/Core/PowerPC/JitCommon/JitCache.h
+index 1297781..e01564b 100644
+--- a/Source/Core/Core/PowerPC/JitCommon/JitCache.h
++++ b/Source/Core/Core/PowerPC/JitCommon/JitCache.h
+@@ -109,6 +109,9 @@ struct JitBlock : public JitBlockData
+   std::vector<std::pair<u32, UGeckoInstruction>> original_buffer;
+ 
+   std::unique_ptr<ProfileData> profile_data;
++
++  // WiiRecomp: Index des vorübersetzten Blocks (für Verkettung), sonst -1
++  s32 aot_index = -1;
+ };
+ 
+ typedef void (*CompiledCode)();
+diff --git a/Source/Core/Core/PowerPC/MMU.cpp b/Source/Core/Core/PowerPC/MMU.cpp
+index d57e5f2..df55c32 100644
+--- a/Source/Core/Core/PowerPC/MMU.cpp
++++ b/Source/Core/Core/PowerPC/MMU.cpp
+@@ -24,6 +24,7 @@
+  */
+ 
+ #include "Core/PowerPC/MMU.h"
++#include "Core/WiiRecomp/Diagnose.h"
+ 
+ #include <algorithm>
+ #include <bit>
+@@ -2024,6 +2025,8 @@ void MMU::DBATUpdated()
+ 
+ #ifndef _ARCH_32
+   m_memory.UpdateDBATMappings(m_dbat_table);
++  WiiRecomp::OnDBATUpdated(m_dbat_table.data(), m_memory.GetRAM(), m_memory.GetRamSizeReal(),
++                           m_memory.GetEXRAM(), m_memory.GetExRamSizeReal());
+ 
+   // Calling UpdateDBATMappings removes all fastmem page table mappings, so we have to recreate
+   // them. We need to go through them anyway because there may have been a change in which DBATs
+diff --git a/Source/Core/DolphinNoGUI/CMakeLists.txt b/Source/Core/DolphinNoGUI/CMakeLists.txt
+index 51c3fff..baa91f3 100644
+--- a/Source/Core/DolphinNoGUI/CMakeLists.txt
++++ b/Source/Core/DolphinNoGUI/CMakeLists.txt
+@@ -68,3 +68,10 @@ set(CPACK_PACKAGE_EXECUTABLES ${CPACK_PACKAGE_EXECUTABLES} dolphin-nogui)
+ if (NOT WIN32)
+   install(TARGETS dolphin-nogui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+ endif()
++
++# WiiRecomp: vorübersetzter Code eines Spiels
++if(WIIRECOMP_GEN_DIR)
++  file(GLOB WIIRECOMP_GEN_SOURCES CONFIGURE_DEPENDS "${WIIRECOMP_GEN_DIR}/*.cpp")
++  target_sources(dolphin-nogui PRIVATE ${WIIRECOMP_GEN_SOURCES})
++  set_source_files_properties(${WIIRECOMP_GEN_SOURCES} PROPERTIES COMPILE_OPTIONS "-O2;-w;-gline-tables-only")
++endif()
+diff --git a/Source/Core/InputCommon/CMakeLists.txt b/Source/Core/InputCommon/CMakeLists.txt
+index 5cc6b66..8dcaf8d 100644
+--- a/Source/Core/InputCommon/CMakeLists.txt
++++ b/Source/Core/InputCommon/CMakeLists.txt
+@@ -108,6 +108,15 @@ if(WIN32)
+     ControllerInterface/ForceFeedback/ForceFeedbackDevice.cpp
+     ControllerInterface/ForceFeedback/ForceFeedbackDevice.h
+   )
++elseif(APPLE AND CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++  # WiiRecomp: GameController-Framework
++  target_sources(inputcommon PRIVATE
++    ../Core/WiiRecomp/tvos/GCController.h
++    ../Core/WiiRecomp/tvos/GCController.mm
++  )
++  find_library(GAMECONTROLLER_LIBRARY GameController)
++  target_link_libraries(inputcommon PRIVATE ${GAMECONTROLLER_LIBRARY})
++  target_compile_options(inputcommon PRIVATE -fobjc-arc)
+ elseif(APPLE)
+   target_sources(inputcommon PRIVATE
+     ControllerInterface/Quartz/Quartz.h
+@@ -144,7 +153,7 @@ elseif(ANDROID)
+   )
+ endif()
+ 
+-if(NOT ANDROID)
++if(TARGET LibUSB::LibUSB)
+   target_link_libraries(inputcommon PUBLIC LibUSB::LibUSB)
+ endif()
+ 
+diff --git a/Source/Core/InputCommon/ControllerInterface/ControllerInterface.cpp b/Source/Core/InputCommon/ControllerInterface/ControllerInterface.cpp
+index 20fd517..d98628e 100644
+--- a/Source/Core/InputCommon/ControllerInterface/ControllerInterface.cpp
++++ b/Source/Core/InputCommon/ControllerInterface/ControllerInterface.cpp
+@@ -27,6 +27,9 @@
+ #ifdef CIFACE_USE_EVDEV
+ #include "InputCommon/ControllerInterface/evdev/evdev.h"
+ #endif
++#ifdef CIFACE_USE_GCCONTROLLER
++#include "Core/WiiRecomp/tvos/GCController.h"
++#endif
+ #ifdef CIFACE_USE_PIPES
+ #include "InputCommon/ControllerInterface/Pipes/Pipes.h"
+ #endif
+@@ -64,6 +67,9 @@ void ControllerInterface::Initialize(const WindowSystemInfo& wsi)
+ #ifdef CIFACE_USE_XLIB
+   m_input_backends.emplace_back(ciface::XInput2::CreateInputBackend(this));
+ #endif
++#ifdef CIFACE_USE_GCCONTROLLER
++  m_input_backends.emplace_back(ciface::GCController::CreateInputBackend(this));
++#endif
+ #ifdef CIFACE_USE_OSX
+   m_input_backends.emplace_back(ciface::Quartz::CreateInputBackend(this));
+ #endif
+diff --git a/Source/Core/InputCommon/ControllerInterface/ControllerInterface.h b/Source/Core/InputCommon/ControllerInterface/ControllerInterface.h
+index 8f7f4ba..9c84c55 100644
+--- a/Source/Core/InputCommon/ControllerInterface/ControllerInterface.h
++++ b/Source/Core/InputCommon/ControllerInterface/ControllerInterface.h
+@@ -23,8 +23,13 @@
+ #define CIFACE_USE_XLIB
+ #endif
+ #if defined(__APPLE__)
++#include <TargetConditionals.h>
++#if TARGET_OS_TV
++#define CIFACE_USE_GCCONTROLLER  // WiiRecomp: tvOS
++#else
+ #define CIFACE_USE_OSX
+ #endif
++#endif
+ #if defined(HAVE_LIBEVDEV) && defined(HAVE_LIBUDEV)
+ #define CIFACE_USE_EVDEV
+ #endif
+diff --git a/Source/Core/InputCommon/ControllerInterface/Pipes/Pipes.cpp b/Source/Core/InputCommon/ControllerInterface/Pipes/Pipes.cpp
+index ce0ddb3..9c9324f 100644
+--- a/Source/Core/InputCommon/ControllerInterface/Pipes/Pipes.cpp
++++ b/Source/Core/InputCommon/ControllerInterface/Pipes/Pipes.cpp
+@@ -19,6 +19,13 @@
+ #include "Common/FileUtil.h"
+ #include "Common/StringUtil.h"
+ #include "InputCommon/ControllerInterface/ControllerInterface.h"
++#include "Core/Core.h"
++#include "Core/State.h"
++#include "Core/CoreTiming.h"
++#include "Core/HW/SystemTimers.h"
++#include <chrono>
++#include <cstdio>
++#include "Core/System.h"
+ 
+ namespace ciface::Pipes
+ {
+@@ -148,6 +155,35 @@ void PipeDevice::SetAxis(const std::string& entry, double value)
+ void PipeDevice::ParseCommand(const std::string& command)
+ {
+   const std::vector<std::string> tokens = SplitString(command, ' ');
++  // WiiRecomp: Steuerbefehle für die automatische Abdeckung
++  if (tokens.size() == 2 && tokens[0] == "ZEIT")
++  {
++    // emulierte Zeit und Wanduhr ausgeben (Geschwindigkeitsmessung)
++    auto& system = ::Core::System::GetInstance();
++    const double emu = double(system.GetCoreTiming().GetTicks()) /
++                       double(system.GetSystemTimers().GetTicksPerSecond());
++    const double wall = std::chrono::duration<double>(
++                            std::chrono::steady_clock::now().time_since_epoch())
++                            .count();
++    const double idle = double(system.GetCoreTiming().GetIdleTicks()) /
++                        double(system.GetSystemTimers().GetTicksPerSecond());
++    std::fprintf(stderr, "WIIRECOMP_ZEIT %s %.6f %.6f %.6f\n", tokens[1].c_str(), emu, wall, idle);
++    std::fflush(stderr);
++    return;
++  }
++  if (tokens.size() == 2 && (tokens[0] == "SHOT" || tokens[0] == "SAVE" || tokens[0] == "LOAD"))
++  {
++    const std::string cmd = tokens[0], arg = tokens[1];
++    ::Core::QueueHostJob([cmd, arg](::Core::System& system) {
++      if (cmd == "SHOT")
++        ::Core::SaveScreenShot(arg);
++      else if (cmd == "SAVE")
++        State::SaveAs(system, arg);
++      else
++        State::LoadAs(system, arg);
++    });
++    return;
++  }
+   if (tokens.size() < 2 || tokens.size() > 4)
+     return;
+   if (tokens[0] == "PRESS" || tokens[0] == "RELEASE")
+diff --git a/Source/Core/InputCommon/GCAdapter.cpp b/Source/Core/InputCommon/GCAdapter.cpp
+index dbffc4d..9abae08 100644
+--- a/Source/Core/InputCommon/GCAdapter.cpp
++++ b/Source/Core/InputCommon/GCAdapter.cpp
+@@ -3,7 +3,13 @@
+ 
+ #include "InputCommon/GCAdapter.h"
+ 
+-#ifndef ANDROID
++#if defined(__APPLE__)
++#include <TargetConditionals.h>
++#endif
++#if defined(__APPLE__) && TARGET_OS_TV
++#define GCADAPTER_USE_LIBUSB_IMPLEMENTATION false
++#define GCADAPTER_USE_ANDROID_IMPLEMENTATION false
++#elif !defined(ANDROID)
+ #define GCADAPTER_USE_LIBUSB_IMPLEMENTATION true
+ #define GCADAPTER_USE_ANDROID_IMPLEMENTATION false
+ #else
+@@ -1070,6 +1076,11 @@ bool IsDetected(const char** error_message)
+   return false;
+ #elif GCADAPTER_USE_ANDROID_IMPLEMENTATION
+   return s_detected;
++#else
++  // WiiRecomp (tvOS): kein GameCube-Adapter
++  if (error_message)
++    *error_message = nullptr;
++  return false;
+ #endif
+ }
+ 
+diff --git a/Source/Core/UICommon/UICommon.cpp b/Source/Core/UICommon/UICommon.cpp
+index 51e0798..f8bf30d 100644
+--- a/Source/Core/UICommon/UICommon.cpp
++++ b/Source/Core/UICommon/UICommon.cpp
+@@ -54,6 +54,9 @@
+ #endif
+ 
+ #ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
++#if defined(__APPLE__) && TARGET_OS_OSX
+ #include <IOKit/pwr_mgt/IOPMLib.h>
+ #endif
+ 
+@@ -513,7 +516,7 @@ void InhibitScreenSaver(bool inhibit)
+                           (inhibit ? (ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED) : 0));
+ #endif
+ 
+-#ifdef __APPLE__
++#if defined(__APPLE__) && TARGET_OS_OSX
+   static IOPMAssertionID s_power_assertion = kIOPMNullAssertionID;
+   if (inhibit)
+   {
+diff --git a/Source/Core/VideoBackends/CMakeLists.txt b/Source/Core/VideoBackends/CMakeLists.txt
+index 9d20d6d..0c5bdb8 100644
+--- a/Source/Core/VideoBackends/CMakeLists.txt
++++ b/Source/Core/VideoBackends/CMakeLists.txt
+@@ -1,6 +1,8 @@
+-add_subdirectory(OGL)
++if(NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++  add_subdirectory(OGL)
++  add_subdirectory(Software)
++endif()
+ add_subdirectory(Null)
+-add_subdirectory(Software)
+ 
+ if(WIN32)
+   add_subdirectory(D3DCommon)
+diff --git a/Source/Core/VideoBackends/Metal/MTLGfx.mm b/Source/Core/VideoBackends/Metal/MTLGfx.mm
+index 4b744fe..6bb554b 100644
+--- a/Source/Core/VideoBackends/Metal/MTLGfx.mm
++++ b/Source/Core/VideoBackends/Metal/MTLGfx.mm
+@@ -21,7 +21,9 @@
+ Metal::Gfx::Gfx(MRCOwned<CAMetalLayer*> layer) : m_layer(std::move(layer))
+ {
+   UpdateActiveConfig();
++#if TARGET_OS_OSX
+   [m_layer setDisplaySyncEnabled:g_ActiveConfig.bVSyncActive];
++#endif
+ 
+   SetupSurface();
+   g_state_tracker->FlushEncoders();
+@@ -288,8 +290,10 @@ void Metal::Gfx::OnConfigChanged(u32 bits)
+ {
+   AbstractGfx::OnConfigChanged(bits);
+ 
++#if TARGET_OS_OSX
+   if (bits & CONFIG_CHANGE_BIT_VSYNC)
+     [m_layer setDisplaySyncEnabled:g_ActiveConfig.bVSyncActive];
++#endif
+ 
+   if (bits & CONFIG_CHANGE_BIT_ANISOTROPY)
+   {
+diff --git a/Source/Core/VideoBackends/Metal/MTLMain.mm b/Source/Core/VideoBackends/Metal/MTLMain.mm
+index ff8480e..b41da51 100644
+--- a/Source/Core/VideoBackends/Metal/MTLMain.mm
++++ b/Source/Core/VideoBackends/Metal/MTLMain.mm
+@@ -6,9 +6,12 @@
+ // This must be included before we use any TARGET_OS_* macros.
+ #include <TargetConditionals.h>
+ 
++#if TARGET_OS_OSX
++#include <TargetConditionals.h>
+ #if TARGET_OS_OSX
+ #include <AppKit/AppKit.h>
+ #endif
++#endif
+ 
+ #include <Metal/Metal.h>
+ #include <QuartzCore/QuartzCore.h>
+diff --git a/Source/Core/VideoBackends/Metal/MTLUtil.h b/Source/Core/VideoBackends/Metal/MTLUtil.h
+index 1752c82..935475f 100644
+--- a/Source/Core/VideoBackends/Metal/MTLUtil.h
++++ b/Source/Core/VideoBackends/Metal/MTLUtil.h
+@@ -3,7 +3,10 @@
+ 
+ #pragma once
+ 
++#include <TargetConditionals.h>
++#if TARGET_OS_OSX
+ #include <AppKit/NSScreen.h>
++#endif
+ #include <Metal/Metal.h>
+ 
+ #include <vector>
+diff --git a/Source/Core/VideoBackends/Metal/MTLUtil.mm b/Source/Core/VideoBackends/Metal/MTLUtil.mm
+index 9298c5b..6fb607c 100644
+--- a/Source/Core/VideoBackends/Metal/MTLUtil.mm
++++ b/Source/Core/VideoBackends/Metal/MTLUtil.mm
+@@ -79,7 +79,11 @@ void Metal::Util::PopulateBackendInfo(BackendInfo* backend_info)
+   backend_info->bSupportsDynamicVertexLoader = true;
+   backend_info->bSupportsVSLinePointExpand = true;
+   backend_info->bSupportsHDROutput =
++#if TARGET_OS_OSX
+       1.0 < [[NSScreen deepestScreen] maximumPotentialExtendedDynamicRangeColorComponentValue];
++#else
++      false;
++#endif
+ }
+ 
+ void Metal::Util::PopulateBackendInfoAdapters(BackendInfo* backend_info,
+@@ -552,7 +556,7 @@ Metal::Util::TranslateShaderToMSL(ShaderStage stage, std::string_view source,
+   spirv_cross::CompilerMSL::Options options;
+ #if TARGET_OS_OSX
+   options.platform = spirv_cross::CompilerMSL::Options::macOS;
+-#elif TARGET_OS_IOS
++#elif TARGET_OS_IOS || TARGET_OS_TV
+   options.platform = spirv_cross::CompilerMSL::Options::iOS;
+   // Otherwise SPIRV-Cross will try to compile subgroup ops to quad ops instead
+   // (And crash because there's no quad_min or quad_max)
+diff --git a/Source/Core/VideoCommon/VertexLoaderBase.cpp b/Source/Core/VideoCommon/VertexLoaderBase.cpp
+index 98eb651..c8b9bc2 100644
+--- a/Source/Core/VideoCommon/VertexLoaderBase.cpp
++++ b/Source/Core/VideoCommon/VertexLoaderBase.cpp
+@@ -3,6 +3,10 @@
+ 
+ #include "VideoCommon/VertexLoaderBase.h"
+ 
++#ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
++
+ #include <array>
+ #include <bit>
+ #include <cstring>
+@@ -237,6 +241,10 @@ std::unique_ptr<VertexLoaderBase> VertexLoaderBase::CreateVertexLoader(const TVt
+ {
+   const VertexLoaderType loader_type = g_ActiveConfig.vertex_loader_type;
+ 
++#if defined(__APPLE__) && TARGET_OS_TV
++  // WiiRecomp: tvOS erlaubt keinen zur Laufzeit erzeugten Code
++  return std::make_unique<VertexLoader>(vtx_desc, vtx_attr);
++#endif
+   if (loader_type == VertexLoaderType::Software)
+   {
+     return std::make_unique<VertexLoader>(vtx_desc, vtx_attr);

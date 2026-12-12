@@ -1,0 +1,524 @@
+// WeeComp tvOS-App: startet Dolphin mit vorübersetztem Code und dem Spiel aus dem Bundle.
+#import <QuartzCore/QuartzCore.h>
+#import <GameController/GameController.h>
+#import <UIKit/UIKit.h>
+
+#include <memory>
+#include <string>
+#include <thread>
+
+#include "Common/WindowSystemInfo.h"
+#include "Core/Boot/Boot.h"
+#include "Core/BootManager.h"
+#include "Core/Config/MainSettings.h"
+#include "Core/Config/GraphicsSettings.h"
+#include "Core/Core.h"
+#include "Core/PowerPC/PowerPC.h"
+#include "Core/System.h"
+#include "Core/State.h"
+#include "Core/CoreTiming.h"
+#include "Core/HW/SystemTimers.h"
+#include <chrono>
+#include "UICommon/UICommon.h"
+
+#include <fstream>
+#include <sys/stat.h>
+
+#include "Core/HW/SI/SI_Device.h"
+#include "VideoCommon/VideoConfig.h"
+
+// Beim ersten Start: GameCube-Controller an Port 1 auf das GameController-Gerät legen
+// ---------------------------------------------------------------------------------------------
+// Einstellungen (NSUserDefaults, Vorgaben aus Info.plist)
+enum Steuerung : NSInteger { STEUERUNG_GC = 0, STEUERUNG_NUNCHUK = 1, STEUERUNG_SEITLICH = 2 };
+
+struct Einstellungen
+{
+  NSInteger steuerung, aufloesung, seiten;  // aufloesung: 1..3, seiten: 0 auto, 1 16:9, 2 4:3
+  bool fps, aot;
+
+  static Einstellungen Laden()
+  {
+    NSUserDefaults* d = NSUserDefaults.standardUserDefaults;
+    NSString* plist = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"WRSteuerung"];
+    const NSInteger vorgabe = [plist isEqualToString:@"wiimote"] ? STEUERUNG_NUNCHUK :
+                              [plist isEqualToString:@"seitlich"] ? STEUERUNG_SEITLICH : STEUERUNG_GC;
+    [d registerDefaults:@{@"steuerung": @(vorgabe), @"aufloesung": @1, @"seiten": @0, @"fps": @NO, @"aot": @YES}];
+    return {[d integerForKey:@"steuerung"], [d integerForKey:@"aufloesung"], [d integerForKey:@"seiten"],
+            (bool)[d boolForKey:@"fps"], (bool)[d boolForKey:@"aot"]};
+  }
+  void Speichern() const
+  {
+    NSUserDefaults* d = NSUserDefaults.standardUserDefaults;
+    [d setInteger:steuerung forKey:@"steuerung"];
+    [d setInteger:aufloesung forKey:@"aufloesung"];
+    [d setInteger:seiten forKey:@"seiten"];
+    [d setBool:fps forKey:@"fps"];
+    [d setBool:aot forKey:@"aot"];
+  }
+};
+
+// Controller-Belegung bei jedem Start passend zur Einstellung schreiben
+static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
+{
+  const std::string cfg = user_dir + "/Config";
+  mkdir(user_dir.c_str(), 0755);
+  mkdir(cfg.c_str(), 0755);
+  {
+    std::ofstream f(cfg + "/GCPadNew.ini");
+    f << "[GCPad1]\nDevice = GCController/0/Gamepad\n"
+         "Buttons/A = `Button A`\nButtons/B = `Button B`\nButtons/X = `Button X`\n"
+         "Buttons/Y = `Button Y`\nButtons/Z = `Shoulder R`\nButtons/Start = `Menu`\n"
+         "Main Stick/Up = `Left Y+`\nMain Stick/Down = `Left Y-`\n"
+         "Main Stick/Left = `Left X-`\nMain Stick/Right = `Left X+`\n"
+         "C-Stick/Up = `Right Y+`\nC-Stick/Down = `Right Y-`\n"
+         "C-Stick/Left = `Right X-`\nC-Stick/Right = `Right X+`\n"
+         "Triggers/L = `Trigger L`\nTriggers/R = `Trigger R`\n"
+         "Triggers/L-Analog = `Trigger L`\nTriggers/R-Analog = `Trigger R`\n"
+         "D-Pad/Up = `Pad Up`\nD-Pad/Down = `Pad Down`\nD-Pad/Left = `Pad Left`\nD-Pad/Right = `Pad Right`\n";
+  }
+  std::ofstream f(cfg + "/WiimoteNew.ini");
+  if (steuerung == STEUERUNG_NUNCHUK)
+  {
+    f << "[Wiimote1]\nSource = 1\nDevice = GCController/0/Gamepad\n"
+         "Buttons/A = `Button A`\nButtons/B = `Trigger R`\nButtons/1 = `Button X`\n"
+         "Buttons/2 = `Button Y`\nButtons/- = `Options`\nButtons/+ = `Menu`\nButtons/Home = `Stick L`\n"
+         "D-Pad/Up = `Pad Up`\nD-Pad/Down = `Pad Down`\nD-Pad/Left = `Pad Left`\nD-Pad/Right = `Pad Right`\n"
+         "IR/Up = `Right Y+`\nIR/Down = `Right Y-`\nIR/Left = `Right X-`\nIR/Right = `Right X+`\n"
+         "Shake/X = `Button B`\nShake/Y = `Button B`\nShake/Z = `Button B`\n"
+         "Extension = Nunchuk\n"
+         "Nunchuk/Buttons/C = `Shoulder L`\nNunchuk/Buttons/Z = `Trigger L`\n"
+         "Nunchuk/Stick/Up = `Left Y+`\nNunchuk/Stick/Down = `Left Y-`\n"
+         "Nunchuk/Stick/Left = `Left X-`\nNunchuk/Stick/Right = `Left X+`\n"
+         "Nunchuk/Shake/X = `Shoulder R`\nNunchuk/Shake/Y = `Shoulder R`\nNunchuk/Shake/Z = `Shoulder R`\n";
+  }
+  else if (steuerung == STEUERUNG_SEITLICH)
+  {
+    // Wiimote quer (z. B. Jump'n'Runs): 2 = springen, 1 = rennen, Steuerkreuz = linker Stick oder Pad
+    f << "[Wiimote1]\nSource = 1\nDevice = GCController/0/Gamepad\nOptions/Sideways Wiimote = True\n"
+         "Buttons/2 = `Button A`\nButtons/1 = `Button X`\nButtons/A = `Button B`\nButtons/B = `Trigger R`\n"
+         "Buttons/- = `Options`\nButtons/+ = `Menu`\nButtons/Home = `Stick L`\n"
+         "D-Pad/Up = `Pad Up` | `Left Y+`\nD-Pad/Down = `Pad Down` | `Left Y-`\n"
+         "D-Pad/Left = `Pad Left` | `Left X-`\nD-Pad/Right = `Pad Right` | `Left X+`\n"
+         "IR/Up = `Right Y+`\nIR/Down = `Right Y-`\nIR/Left = `Right X-`\nIR/Right = `Right X+`\n"
+         "Shake/X = `Button Y`\nShake/Y = `Button Y`\nShake/Z = `Button Y`\n"
+         "Tilt/Left = `Shoulder L`\nTilt/Right = `Shoulder R`\nExtension = None\n";
+  }
+  for (int i = steuerung == STEUERUNG_GC ? 1 : 2; i <= 4; ++i)
+    f << "[Wiimote" << i << "]\nSource = 0\n";
+  f << "[BalanceBoard]\nSource = 0\n";
+}
+
+static NSString* SpielName()
+{
+  NSString* n = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleDisplayName"];
+  return n ?: @"WeeComp";
+}
+
+// ---------------------------------------------------------------------------------------------
+// Einstellungen: Liste mit Wechselwerten, Auswählen schaltet zum nächsten Wert
+@interface EinstellungenController : UITableViewController
+@property(copy, nonatomic) void (^fertig)(void);
+@end
+
+@implementation EinstellungenController
+{
+  Einstellungen _e;
+}
+
+- (instancetype)init
+{
+  self = [super initWithStyle:UITableViewStyleGrouped];
+  _e = Einstellungen::Laden();
+  self.title = SpielName();
+  return self;
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView*)tableView
+{
+  return 4;
+}
+
+- (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
+{
+  return (NSInteger[]){1, 1, 3, 1}[section];
+}
+
+- (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section
+{
+  return @[@"", @"Steuerung", @"Bild", @"System"][section];
+}
+
+- (UITableViewCell*)tableView:(UITableView*)tableView cellForRowAtIndexPath:(NSIndexPath*)ip
+{
+  UITableViewCell* c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+  NSString *titel = @"", *wert = nil;
+  switch (ip.section * 10 + ip.row)
+  {
+  case 0:
+    titel = @"Spiel starten";
+    c.textLabel.font = [UIFont systemFontOfSize:38 weight:UIFontWeightSemibold];
+    break;
+  case 10:
+    titel = @"Controller";
+    wert = @[@"GameCube-Controller", @"Wiimote + Nunchuk", @"Wiimote quer"][_e.steuerung];
+    break;
+  case 20:
+    titel = @"Auflösung";
+    wert = @[@"Original", @"2×", @"3×"][_e.aufloesung - 1];
+    break;
+  case 21:
+    titel = @"Seitenverhältnis";
+    wert = @[@"Automatisch", @"16:9", @"4:3"][_e.seiten];
+    break;
+  case 22:
+    titel = @"Bildrate anzeigen";
+    wert = _e.fps ? @"An" : @"Aus";
+    break;
+  case 30:
+    titel = @"Vorübersetzten Code verwenden";
+    wert = _e.aot ? @"An" : @"Aus";
+    break;
+  }
+  c.textLabel.text = titel;
+  c.detailTextLabel.text = wert;
+  return c;
+}
+
+- (void)tableView:(UITableView*)tableView didSelectRowAtIndexPath:(NSIndexPath*)ip
+{
+  switch (ip.section * 10 + ip.row)
+  {
+  case 0:
+    _e.Speichern();
+    [self dismissViewControllerAnimated:YES completion:self.fertig];
+    return;
+  case 10: _e.steuerung = (_e.steuerung + 1) % 3; break;
+  case 20: _e.aufloesung = _e.aufloesung % 3 + 1; break;
+  case 21: _e.seiten = (_e.seiten + 1) % 3; break;
+  case 22: _e.fps = !_e.fps; break;
+  case 30: _e.aot = !_e.aot; break;
+  }
+  _e.Speichern();
+  [tableView reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationNone];
+}
+
+// Menü-Taste schließt die Einstellungen und startet das Spiel
+- (void)pressesBegan:(NSSet<UIPress*>*)presses withEvent:(UIPressesEvent*)event
+{
+  for (UIPress* p in presses)
+  {
+    if (p.type == UIPressTypeMenu)
+    {
+      _e.Speichern();
+      [self dismissViewControllerAnimated:YES completion:self.fertig];
+      return;
+    }
+  }
+  [super pressesBegan:presses withEvent:event];
+}
+@end
+
+// ---------------------------------------------------------------------------------------------
+// Startbild: Cover, Spielname, 3-Sekunden-Balken. A / OK öffnet die Einstellungen.
+@interface StartBild : UIView
+@property(strong, nonatomic) UIView* balken;
+@end
+
+@implementation StartBild
+- (instancetype)initWithFrame:(CGRect)r
+{
+  self = [super initWithFrame:r];
+  self.backgroundColor = [UIColor colorWithWhite:0.06 alpha:1];
+  const CGFloat w = r.size.width, h = r.size.height;
+
+  UIImage* cover = [UIImage imageNamed:@"cover.png"] ?: [UIImage imageWithContentsOfFile:
+      [[NSBundle mainBundle] pathForResource:@"cover" ofType:@"png"]];
+  const CGFloat ch = h * 0.62, cw = cover ? ch * cover.size.width / cover.size.height : 0;
+  const CGFloat x0 = w * 0.14;
+  if (cover)
+  {
+    UIImageView* iv = [[UIImageView alloc] initWithFrame:CGRectMake(x0, (h - ch) / 2, cw, ch)];
+    iv.image = cover;
+    iv.layer.cornerRadius = 10;
+    iv.layer.masksToBounds = YES;
+    [self addSubview:iv];
+  }
+  const CGFloat tx = x0 + cw + (cover ? 90 : 0);
+  UILabel* name = [[UILabel alloc] initWithFrame:CGRectMake(tx, h / 2 - 120, w - tx - x0, 140)];
+  name.text = SpielName();
+  name.textColor = UIColor.whiteColor;
+  name.font = [UIFont systemFontOfSize:76 weight:UIFontWeightBold];
+  name.adjustsFontSizeToFitWidth = YES;
+  name.minimumScaleFactor = 0.5;
+  [self addSubview:name];
+
+  // Balken läuft in 3 s leer
+  UIView* spur = [[UIView alloc] initWithFrame:CGRectMake(tx, h / 2 + 40, 520, 6)];
+  spur.backgroundColor = [UIColor colorWithWhite:1 alpha:0.14];
+  spur.layer.cornerRadius = 3;
+  [self addSubview:spur];
+  _balken = [[UIView alloc] initWithFrame:spur.frame];
+  _balken.backgroundColor = UIColor.whiteColor;
+  _balken.layer.cornerRadius = 3;
+  [self addSubview:_balken];
+
+  // Tastenkappe + Beschriftung
+  UILabel* kappe = [[UILabel alloc] initWithFrame:CGRectMake(tx, h / 2 + 96, 128, 56)];
+  kappe.text = @"A / OK";
+  kappe.textAlignment = NSTextAlignmentCenter;
+  kappe.textColor = UIColor.whiteColor;
+  kappe.font = [UIFont monospacedSystemFontOfSize:26 weight:UIFontWeightSemibold];
+  kappe.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.5].CGColor;
+  kappe.layer.borderWidth = 2;
+  kappe.layer.cornerRadius = 12;
+  [self addSubview:kappe];
+  UILabel* einst = [[UILabel alloc] initWithFrame:CGRectMake(tx + 152, h / 2 + 96, 600, 56)];
+  einst.text = @"Einstellungen";
+  einst.textColor = [UIColor colorWithWhite:1 alpha:0.75];
+  einst.font = [UIFont systemFontOfSize:34 weight:UIFontWeightMedium];
+  [self addSubview:einst];
+  return self;
+}
+@end
+
+// ---------------------------------------------------------------------------------------------
+@interface MetalView : UIView
+@end
+@implementation MetalView
++ (Class)layerClass
+{
+  return [CAMetalLayer class];
+}
+@end
+
+// ---------------------------------------------------------------------------------------------
+@interface SpielController : UIViewController
+@end
+
+@implementation SpielController
+{
+  CADisplayLink* _link;
+  bool _gestartet;
+  StartBild* _start;
+  NSTimer* _warten;
+  NSTimer* _pad;
+}
+
+- (void)loadView
+{
+  MetalView* v = [[MetalView alloc] initWithFrame:UIScreen.mainScreen.bounds];
+  v.backgroundColor = UIColor.blackColor;
+  v.contentScaleFactor = UIScreen.mainScreen.nativeScale;
+  self.view = v;
+}
+
+- (void)viewDidAppear:(BOOL)animated
+{
+  [super viewDidAppear:animated];
+  if (_gestartet || _start || self.presentedViewController)
+    return;
+  _start = [[StartBild alloc] initWithFrame:self.view.bounds];
+  [self.view addSubview:_start];
+  CGRect ziel = _start.balken.frame;
+  ziel.size.width = 0;
+  [UIView animateWithDuration:3.0 delay:0 options:UIViewAnimationOptionCurveLinear
+                   animations:^{ self->_start.balken.frame = ziel; } completion:nil];
+  __weak SpielController* schwach = self;
+  _warten = [NSTimer scheduledTimerWithTimeInterval:3.0 repeats:NO block:^(NSTimer*) {
+    [schwach startbildSchliessen:NO];
+  }];
+  // A auf einem Gamepad (zusätzlich zur Select-Taste der Fernbedienung)
+  _pad = [NSTimer scheduledTimerWithTimeInterval:0.05 repeats:YES block:^(NSTimer*) {
+    for (GCController* g in GCController.controllers)
+      if (g.extendedGamepad.buttonA.pressed || g.microGamepad.buttonA.pressed)
+        [schwach startbildSchliessen:YES];
+  }];
+}
+
+- (void)pressesBegan:(NSSet<UIPress*>*)presses withEvent:(UIPressesEvent*)event
+{
+  for (UIPress* p in presses)
+  {
+    if (_start && (p.type == UIPressTypeSelect || p.type == UIPressTypePlayPause))
+    {
+      [self startbildSchliessen:YES];
+      return;
+    }
+  }
+  [super pressesBegan:presses withEvent:event];
+}
+
+- (void)startbildSchliessen:(BOOL)einstellungen
+{
+  if (!_start)
+    return;
+  [_warten invalidate];
+  [_pad invalidate];
+  [_start removeFromSuperview];
+  _start = nil;
+  if (!einstellungen)
+  {
+    [self spielStarten];
+    return;
+  }
+  EinstellungenController* e = [EinstellungenController new];
+  __weak SpielController* schwach = self;
+  e.fertig = ^{ [schwach spielStarten]; };
+  UINavigationController* nav = [[UINavigationController alloc] initWithRootViewController:e];
+  [self presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)spielStarten
+{
+  if (_gestartet)
+    return;
+  _gestartet = true;
+  const Einstellungen einst = Einstellungen::Laden();
+
+  CAMetalLayer* layer = (CAMetalLayer*)self.view.layer;
+  layer.drawableSize = CGSizeMake(self.view.bounds.size.width * self.view.contentScaleFactor,
+                                  self.view.bounds.size.height * self.view.contentScaleFactor);
+
+  // Benutzerordner: tvOS erlaubt nur Caches dauerhaft-ähnlich (kann vom System geleert werden)
+  NSString* caches =
+      NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+  const std::string user_dir = std::string(caches.UTF8String) + "/Dolphin";
+  // Spiel: zuerst Documents (einmalig per AFC aufgespielt), sonst im Bundle
+  NSString* docs =
+      NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+  NSString* spiel = nil;
+  for (NSString* ext in @[@"rvz", @"iso", @"wbfs", @"wia", @"gcz", @"ciso"])
+  {
+    NSString* p = [docs stringByAppendingPathComponent:[@"spiel." stringByAppendingString:ext]];
+    if ([[NSFileManager defaultManager] fileExistsAtPath:p])
+      spiel = p;
+    if (!spiel)
+      spiel = [[NSBundle mainBundle] pathForResource:@"spiel" ofType:ext];
+    if (spiel)
+      break;
+  }
+
+  WindowSystemInfo wsi;
+  wsi.type = WindowSystemType::MacOS;  // Metal-Backend: CAMetalLayer als Zeichenfläche
+  wsi.render_surface = (__bridge void*)layer;
+  wsi.render_surface_scale = self.view.contentScaleFactor;
+
+  SchreibeBelegung(user_dir, einst.steuerung);
+  UICommon::SetUserDirectory(user_dir);
+  UICommon::Init();
+  // Grundeinstellungen für WiiRecomp auf tvOS
+  Config::SetBase(Config::MAIN_CPU_CORE, PowerPC::CPUCore::CachedInterpreter);
+  Config::SetBase(Config::MAIN_CPU_THREAD, true);
+  Config::SetBase(Config::MAIN_GFX_BACKEND, std::string("Metal"));
+  Config::SetBase(Config::MAIN_FASTMEM, false);
+  Config::SetBase(Config::MAIN_FASTMEM_ARENA, false);
+  Config::SetBase(Config::GetInfoForSIDevice(0), SerialInterface::SIDEVICE_GC_CONTROLLER);
+  Config::SetBase(Config::GFX_EFB_SCALE, int(einst.aufloesung));
+  Config::SetBase(Config::GFX_ASPECT_RATIO,
+                  einst.seiten == 1 ? AspectMode::ForceWide : einst.seiten == 2 ? AspectMode::ForceStandard : AspectMode::Auto);
+  Config::SetBase(Config::GFX_SHOW_FPS, einst.fps);
+  [UIApplication sharedApplication].idleTimerDisabled = YES;
+  UICommon::InitControllers(wsi);
+
+  if (!spiel)
+  {
+    NSLog(@"WeeComp: Spiel fehlt im Bundle");
+    return;
+  }
+  setenv("WIIRECOMP_AOT", einst.aot ? "1" : "0", 1);
+  auto boot = BootParameters::GenerateFromFile(std::string(spiel.UTF8String));
+  if (!BootManager::BootCore(Core::System::GetInstance(), std::move(boot), wsi))
+  {
+    NSLog(@"WiiRecomp: Start fehlgeschlagen");
+    return;
+  }
+
+  // Testlauf: Documents/start.sav nach dem Start laden
+  NSString* stand = [docs stringByAppendingPathComponent:@"start.sav"];
+  if ([[NSFileManager defaultManager] fileExistsAtPath:stand])
+  {
+    const std::string pfad = stand.UTF8String;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      NSLog(@"WiiRecomp: lade Spielstand %s", pfad.c_str());
+      Core::QueueHostJob([pfad](Core::System& system) { State::LoadAs(system, pfad); });
+    });
+  }
+  // Tempo-Protokoll alle 5 s: emulierte Zeit pro Wandzeit, Anteil übersprungen
+  [NSTimer scheduledTimerWithTimeInterval:5.0
+                                  repeats:YES
+                                    block:^(NSTimer*) {
+                                      auto& system = Core::System::GetInstance();
+                                      if (Core::GetState(system) != Core::State::Running)
+                                        return;
+                                      static double l_emu = -1, l_wall = 0, l_idle = 0;
+                                      const double tps = system.GetSystemTimers().GetTicksPerSecond();
+                                      const double emu = system.GetCoreTiming().GetTicks() / tps;
+                                      const double idle = system.GetCoreTiming().GetIdleTicks() / tps;
+                                      const double wall = std::chrono::duration<double>(
+                                          std::chrono::steady_clock::now().time_since_epoch()).count();
+                                      if (l_emu >= 0 && emu > l_emu)
+                                      {
+                                        NSLog(@"WiiRecomp-Tempo: %.0f %% Echtzeit, übersprungen %.0f %%",
+                                              100.0 * (emu - l_emu) / (wall - l_wall),
+                                              100.0 * (idle - l_idle) / (emu - l_emu));
+                                      }
+                                      l_emu = emu; l_wall = wall; l_idle = idle;
+                                    }];
+
+  _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
+  [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+
+- (void)tick
+{
+  Core::HostDispatchJobs(Core::System::GetInstance());
+}
+@end
+
+// ---------------------------------------------------------------------------------------------
+// tvOS 27: Fenster über den Szenen-Lebenszyklus (ohne UIScene beendet UIKit die App beim Start)
+@interface SzenenDelegate : UIResponder <UIWindowSceneDelegate>
+@property(strong, nonatomic) UIWindow* window;
+@end
+
+@implementation SzenenDelegate
+- (void)scene:(UIScene*)scene
+    willConnectToSession:(UISceneSession*)session
+                 options:(UISceneConnectionOptions*)options
+{
+  if (![scene isKindOfClass:[UIWindowScene class]])
+    return;
+  self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene*)scene];
+  self.window.rootViewController = [SpielController new];
+  [self.window makeKeyAndVisible];
+}
+@end
+
+@interface AppDelegate : UIResponder <UIApplicationDelegate>
+@end
+
+@implementation AppDelegate
+- (BOOL)application:(UIApplication*)application
+    didFinishLaunchingWithOptions:(NSDictionary*)launchOptions
+{
+  return YES;
+}
+
+- (UISceneConfiguration*)application:(UIApplication*)application
+    configurationForConnectingSceneSession:(UISceneSession*)session
+                                   options:(UISceneConnectionOptions*)options
+{
+  UISceneConfiguration* c = [[UISceneConfiguration alloc] initWithName:@"Standard" sessionRole:session.role];
+  c.delegateClass = [SzenenDelegate class];
+  return c;
+}
+@end
+
+int main(int argc, char* argv[])
+{
+  @autoreleasepool
+  {
+    return UIApplicationMain(argc, argv, nil, NSStringFromClass([AppDelegate class]));
+  }
+}

@@ -1,0 +1,5 @@
+# Umgebung zum Bauen des Bausatzes (Dolphin für tvOS, Cross-Build) und des Generators
+FROM archlinux:latest
+RUN pacman -Syu --noconfirm --needed base-devel clang lld llvm cmake ninja git python pkgconf \
+      mingw-w64-gcc go webkit2gtk-4.1 gtk3 && pacman -Scc --noconfirm
+WORKDIR /arbeit

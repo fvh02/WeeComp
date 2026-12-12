@@ -1,0 +1,10 @@
+aus/
+ausgabe/
+ausgabe-test/
+bausatz/
+build/
+.cache/
+dist/
+extern/
+gen/aus/
+rsrc_windows_amd64.syso

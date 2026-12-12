@@ -1,0 +1,41 @@
+#!/bin/sh
+# Baut den Bausatz (vorgebautes Dolphin für tvOS ohne LTO + Header + Befehle) nach bausatz/.
+# Aufruf: werkzeuge/bausatz-bauen.sh <AppleTVOS.sdk> [pgo.profdata]
+# Läuft im Container (docker/Dockerfile.bausatz); vorher werkzeuge/dolphin-holen.sh.
+set -e
+cd "$(dirname "$0")/.."
+SDK="$(cd "$1" && pwd)"; PGO="${2:-}"
+[ -n "$PGO" ] && PGO="$(cd "$(dirname "$PGO")" && pwd)/$(basename "$PGO")"
+BILD=weecomp-bausatz
+docker image inspect $BILD >/dev/null 2>&1 || docker build -q -t $BILD -f docker/Dockerfile.bausatz docker >/dev/null
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/arbeit" -v "$SDK:/sdk/AppleTVOS.sdk:ro" ${PGO:+-v "$PGO:/pgo.profdata:ro"} \
+  -e PGO=${PGO:+/pgo.profdata} -w /arbeit $BILD sh -c '
+set -e
+B=build/tvos-bausatz
+if [ ! -f $B/build.ninja ]; then
+  cmake -S extern/dolphin -B $B -G Ninja -DCMAKE_TOOLCHAIN_FILE=/arbeit/tvos/tvos.cmake -DCMAKE_BUILD_TYPE=Release \
+    -DENABLE_QT=OFF -DENABLE_NOGUI=OFF -DENABLE_CLI_TOOL=OFF -DENABLE_TESTS=OFF -DENABLE_AUTOUPDATE=OFF \
+    -DENABLE_ANALYTICS=OFF -DUSE_DISCORD_PRESENCE=OFF -DENABLE_VULKAN=OFF -DENABLE_X11=OFF -DENABLE_EGL=OFF \
+    -DENABLE_SDL=OFF -DENABLE_EVDEV=OFF -DENABLE_LLVM=OFF -DUSE_UPNP=OFF -DMACOS_CODE_SIGNING=OFF \
+    -DUSE_BUNDLED_MOLTENVK=OFF -DUSE_RETRO_ACHIEVEMENTS=OFF -DENABLE_CUBEB=OFF \
+    -DWIIRECOMP_GEN_DIR=/arbeit/werkzeuge/gen-stub >/dev/null
+  if [ -n "$PGO" ]; then
+    # PGO erst nach den Compiler-Prüfungen setzen
+    P="--target=arm64-apple-tvos17.0 -fprofile-use=$PGO -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-profile-instr-missing"
+    cmake $B -DCMAKE_C_FLAGS="$P" -DCMAKE_CXX_FLAGS="$P" -DCMAKE_OBJC_FLAGS="$P" -DCMAKE_OBJCXX_FLAGS="$P" >/dev/null
+  fi
+fi
+cd $B
+ninja -t commands wiirecomp-tvos | tail -1 > link.txt
+ninja $(tr " " "\n" < link.txt | grep -E "\.a$|\.o$" | grep -v gen-stub)
+python3 - <<PY
+import json
+for e in json.load(open("compile_commands.json")):
+    if e["file"].endswith("gen-stub/tabelle.cpp"):
+        open("gen-cmd.txt","w").write(e["command"])
+PY
+C=$(sed "s| -o [^ ]* -c [^ ]*\$||" gen-cmd.txt)
+eval "$C -MM -MT x /arbeit/werkzeuge/gen-stub/tabelle.cpp" | tr " \\\\" "\n\n" | grep "\.h" | sort -u > deps.txt
+cd /arbeit
+python3 werkzeuge/bausatz.py bausatz
+'

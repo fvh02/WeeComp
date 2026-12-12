@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WeeComp</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="leiste">
+  <div class="marke">WeeComp</div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-ansicht="spiele" aria-selected="true">Games</button>
+    <button role="tab" data-ansicht="einrichtung" aria-selected="false">Setup<span class="punkt" id="einrichtung-punkt" hidden></span></button>
+  </nav>
+</header>
+
+<main id="spiele" class="ansicht">
+  <aside class="liste">
+    <ul id="spielliste"></ul>
+    <button class="zweit voll" id="hinzufuegen">Add game</button>
+  </aside>
+  <section class="detail" id="detail"></section>
+</main>
+
+<main id="einrichtung" class="ansicht" hidden>
+  <div class="formular">
+    <h2>Tools</h2>
+    <div class="gruppe">
+      <div class="zeile" id="z-clang">
+        <div class="titel">Clang</div><div class="wert"></div>
+        <div class="aktionen"><button class="zweit" data-laden="llvm">Download LLVM</button><button class="zweit" data-waehlen="clang">Choose Clang</button></div>
+        <div class="balken"><i></i></div>
+      </div>
+      <div class="zeile" id="z-rcodesign">
+        <div class="titel">rcodesign</div><div class="wert"></div>
+        <div class="aktionen"><button class="zweit" data-laden="rcodesign">Download rcodesign</button></div>
+        <div class="balken"><i></i></div>
+      </div>
+      <div class="zeile" id="z-sdk">
+        <div class="titel">tvOS SDK</div><div class="wert"></div>
+        <div class="aktionen"><button class="zweit" data-waehlen="sdk">Choose SDK folder</button><button class="zweit" data-waehlen="sdkarchiv">Choose SDK archive</button></div>
+        <div class="balken"><i></i></div>
+      </div>
+    </div>
+
+    <h2>Disc images</h2>
+    <div class="gruppe">
+      <div class="zeile">
+        <div class="titel"><label for="schluessel">Disc key</label></div>
+        <div class="wert"><input type="password" id="schluessel" autocomplete="off" spellcheck="false"></div>
+        <div class="aktionen"><button class="zweit" id="schluessel-loeschen">Remove key</button></div>
+      </div>
+    </div>
+
+    <h2>Signing</h2>
+    <div class="gruppe">
+      <div class="zeile" id="z-profil">
+        <div class="titel">Profile</div><div class="wert"></div>
+        <div class="aktionen"><button class="zweit" data-waehlen="profil">Choose profile</button></div>
+      </div>
+      <div class="zeile" id="z-p12">
+        <div class="titel">Certificate</div><div class="wert"></div>
+        <div class="aktionen"><button class="zweit" data-waehlen="p12">Choose certificate</button></div>
+      </div>
+      <div class="zeile">
+        <div class="titel"><label for="p12pass">Password</label></div>
+        <div class="wert"><input type="password" id="p12pass" autocomplete="off"></div>
+        <div class="aktionen"></div>
+      </div>
+    </div>
+
+    <h2>Output</h2>
+    <div class="gruppe">
+      <div class="zeile" id="z-ausgabe">
+        <div class="titel">Folder</div><div class="wert"></div>
+        <div class="aktionen"><button class="zweit" data-waehlen="ausgabe">Choose folder</button></div>
+      </div>
+      <div class="zeile">
+        <div class="titel"><label for="jobs">Parallel jobs</label></div>
+        <div class="wert"><input type="number" id="jobs" min="1" max="128"></div>
+        <div class="aktionen"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="meldung" id="meldung" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+package main
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"weecomp/intern/bau"
+	"weecomp/intern/disc"
+)
+
+type Spiel struct {
+	Pfad    string `json:"pfad"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Groesse int64  `json:"groesse"`
+	IPA     string `json:"ipa,omitempty"`
+}
+
+type Einstellungen struct {
+	SDK       string           `json:"sdk"`
+	Clang     string           `json:"clang"`
+	Profil    string           `json:"profil"`
+	P12       string           `json:"p12"`
+	P12Pass   string           `json:"p12pass"`
+	Ausgabe   string           `json:"ausgabe"`
+	Jobs      int              `json:"jobs"`
+	Spiele    []Spiel          `json:"spiele"`
+	Steuerung map[string]string `json:"steuerung"` // Spiel-ID → gc | wiimote | seitlich
+	MitSpiel  bool             `json:"mitSpiel"`
+	Schluessel string          `json:"schluessel,omitempty"` // Disc-Schlüssel (hex), nur für ISO/WBFS
+}
+
+var (
+	einst   Einstellungen
+	einstMu sync.Mutex
+)
+
+func einstPfad() string { return filepath.Join(bau.Datenordner(), "einstellungen.json") }
+
+func einstLaden() {
+	einstMu.Lock()
+	defer einstMu.Unlock()
+	einst = Einstellungen{MitSpiel: true, Steuerung: map[string]string{}}
+	if d, err := os.ReadFile(einstPfad()); err == nil {
+		json.Unmarshal(d, &einst)
+	}
+	if einst.Steuerung == nil {
+		einst.Steuerung = map[string]string{}
+	}
+	schluesselSetzen(einst.Schluessel)
+	if einst.Ausgabe == "" {
+		h, _ := os.UserHomeDir()
+		einst.Ausgabe = filepath.Join(h, "WeeComp")
+	}
+}
+
+func einstSpeichern() {
+	d, _ := json.MarshalIndent(einst, "", "  ")
+	os.WriteFile(einstPfad(), d, 0o600)
+}
+
+// schluesselSetzen: 32 Hex-Zeichen → Disc-Schlüssel; sonst leer
+func schluesselSetzen(h string) bool {
+	k, err := hex.DecodeString(h)
+	if err != nil || len(k) != 16 {
+		disc.Schluessel[0] = nil
+		return h == ""
+	}
+	disc.Schluessel[0] = k
+	return true
+}

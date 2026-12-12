@@ -1,0 +1,534 @@
+// Package bau: Spiel → statische Analyse → C++ → tvOS-Programm → signierte IPA.
+package bau
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	_ "image/jpeg"
+	"image/png"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"howett.net/plist"
+
+	"weecomp/intern/analyse"
+	"weecomp/intern/car"
+	"weecomp/intern/disc"
+	"weecomp/intern/symbol"
+)
+
+type Auftrag struct {
+	Spiel     string // Pfad zur RVZ/ISO/WBFS
+	Ausgabe   string // Ordner für die IPA
+	SDK       string
+	Clang     string
+	Rcodesign string
+	Profil    string // .mobileprovision
+	P12       string
+	P12Pass   string
+	Steuerung string // gc | wiimote | seitlich
+	MitSpiel  bool   // Spiel in die IPA packen
+	Jobs      int
+}
+
+// Ereignis: Fortschritt für die Oberfläche
+type Ereignis struct {
+	Schritt int     `json:"schritt"` // 0..6
+	Anteil  float64 `json:"anteil"`  // 0..1 innerhalb des Schritts
+	Text    string  `json:"text"`
+	Fertig  bool    `json:"fertig"`
+	Fehler  string  `json:"fehler,omitempty"`
+	IPA     string  `json:"ipa,omitempty"`
+}
+
+var Schritte = []string{"Read game", "Find code", "Translate", "Compile", "Link", "Icon", "Package"}
+
+type Bausatz struct {
+	Compile  []string `json:"compile"`
+	Link     []string `json:"link"`
+	Eingaben []string `json:"eingaben"`
+	Ordner   string   `json:"-"`
+}
+
+func BausatzLaden() (*Bausatz, error) {
+	o := filepath.Join(ProgrammOrdner(), "bausatz")
+	d, err := os.ReadFile(filepath.Join(o, "bausatz.json"))
+	if err != nil {
+		return nil, errors.New("kit missing")
+	}
+	b := &Bausatz{Ordner: o}
+	return b, json.Unmarshal(d, b)
+}
+
+func (b *Bausatz) ersetzen(l []string, sdk string) []string {
+	out := make([]string, len(l))
+	for i, a := range l {
+		a = strings.ReplaceAll(a, "{SDK}", sdk)
+		a = strings.ReplaceAll(a, "{KIT}", b.Ordner)
+		out[i] = a
+	}
+	return out
+}
+
+// Info: Kopfdaten eines Spiels für die Liste
+type Info struct {
+	ID, Name string
+	Groesse  int64
+}
+
+func SpielInfo(pfad string) (*Info, error) {
+	a, err := disc.Oeffnen(pfad)
+	if err != nil {
+		return nil, err
+	}
+	defer a.Schliessen()
+	st, _ := os.Stat(pfad)
+	return &Info{a.ID, a.Name, st.Size()}, nil
+}
+
+// CoverLaden: GameTDB, ganze Hülle in hoher Auflösung bevorzugt; Ergebnis im Datenordner zwischengespeichert
+func CoverLaden(ctx context.Context, id string) (image.Image, error) {
+	cache := filepath.Join(Datenordner(), "cover", id+".png")
+	if f, err := os.Open(cache); err == nil {
+		defer f.Close()
+		img, _, err := image.Decode(f)
+		return img, err
+	}
+	for _, art := range []string{"coverfullHQ", "coverfull", "coverHQ", "cover"} {
+		for _, sprache := range []string{"EN", "DE", "US", "FR", "JA"} {
+			url := fmt.Sprintf("https://art.gametdb.com/wii/%s/%s/%s.png", art, sprache, id)
+			req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
+			req.Header.Set("User-Agent", "WeeComp")
+			r, err := http.DefaultClient.Do(req)
+			if err != nil {
+				return nil, err
+			}
+			d, _ := io.ReadAll(r.Body)
+			r.Body.Close()
+			if r.StatusCode != 200 {
+				continue
+			}
+			img, _, err := image.Decode(bytes.NewReader(d))
+			if err != nil {
+				continue
+			}
+			os.MkdirAll(filepath.Dir(cache), 0o755)
+			os.WriteFile(cache, d, 0o644)
+			return img, nil
+		}
+	}
+	return nil, errors.New("no cover found")
+}
+
+func Ausfuehren(ctx context.Context, a Auftrag, melden func(Ereignis)) (ipa string, err error) {
+	m := func(s int, anteil float64, f string, x ...any) {
+		melden(Ereignis{Schritt: s, Anteil: anteil, Text: fmt.Sprintf(f, x...)})
+	}
+	kit, err := BausatzLaden()
+	if err != nil {
+		return "", err
+	}
+	if !SDKGueltig(a.SDK) {
+		return "", errors.New("tvOS SDK missing")
+	}
+	// Signierung vor dem stundenlangen Kompilieren prüfen, nicht erst beim Packen
+	if a.Profil == "" {
+		return "", errors.New("provisioning profile missing")
+	}
+	if _, err := ProfilLesen(a.Profil); err != nil {
+		return "", fmt.Errorf("provisioning profile: %v", err)
+	}
+	if a.P12 == "" {
+		return "", errors.New("certificate (.p12) missing")
+	}
+	if _, err := os.Stat(a.P12); err != nil {
+		return "", fmt.Errorf("certificate: %v", err)
+	}
+	if a.Rcodesign == "" {
+		return "", errors.New("rcodesign missing")
+	}
+	if a.Jobs <= 0 {
+		a.Jobs = runtime.NumCPU()
+	}
+
+	// 0: Spiel lesen
+	m(0, 0, "")
+	d, err := disc.Oeffnen(a.Spiel)
+	if err != nil {
+		return "", err
+	}
+	id, name := d.ID, NameAusDatei(a.Spiel, d.Name)
+	dol, err := d.MainDol()
+	if err != nil {
+		d.Schliessen()
+		return "", err
+	}
+	rels := map[string][]byte{}
+	for _, e := range d.Dateien() {
+		if strings.HasSuffix(e.Pfad, ".rel") {
+			if rels[e.Pfad], err = d.Lesen(e); err != nil {
+				d.Schliessen()
+				return "", err
+			}
+		}
+	}
+	d.Schliessen()
+	m(0, 1, "%s · %s", id, name)
+
+	arbeit := filepath.Join(Datenordner(), "arbeit", id)
+	os.MkdirAll(arbeit, 0o755)
+
+	// 1: Code suchen
+	m(1, 0, "")
+	erg, err := analyse.Analysieren(dol, rels, analyse.Bekannt[id])
+	if err != nil {
+		return "", err
+	}
+	aufz := filepath.Join(arbeit, "statisch.bin")
+	if err := os.WriteFile(aufz, erg.Aufzeichnung, 0o644); err != nil {
+		return "", err
+	}
+	m(1, 1, "%d instructions · %d entry points", erg.Woerter, erg.Einstiege)
+
+	// 2: Übersetzen
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	m(2, 0, "")
+	gen := filepath.Join(arbeit, "gen")
+	cmd := exec.CommandContext(ctx, filepath.Join(ProgrammOrdner(), exe("weecomp-gen")), id, gen, aufz)
+	cmd.Dir = kit.Ordner // InterpInline.namen
+	versteckt(cmd)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("translate: %v %s", err, letzteZeile(out))
+	}
+	quellen, _ := filepath.Glob(filepath.Join(gen, "*.cpp"))
+	sort.Strings(quellen)
+	m(2, 1, "%s", zeileMit(out, "blocks"))
+
+	// 3: Kompilieren (parallel, unveränderte Dateien überspringen)
+	obj := filepath.Join(arbeit, "obj")
+	os.MkdirAll(obj, 0o755)
+	flags := kit.ersetzen(kit.Compile, a.SDK)
+	var fertig atomic.Int64
+	var ersterFehler error
+	var fmu sync.Mutex
+	arbeiten := make(chan string)
+	var wg sync.WaitGroup
+	start := time.Now()
+	for j := 0; j < a.Jobs; j++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for q := range arbeiten {
+				o := filepath.Join(obj, strings.TrimSuffix(filepath.Base(q), ".cpp")+".o")
+				h := dateiHash(q)
+				if alt, _ := os.ReadFile(o + ".hash"); string(alt) == h {
+					if _, err := os.Stat(o); err == nil {
+						n := fertig.Add(1)
+						m(3, float64(n)/float64(len(quellen)), "%d / %d", n, len(quellen))
+						continue
+					}
+				}
+				args := append(append([]string{}, flags...), "-c", q, "-o", o)
+				c := exec.CommandContext(ctx, a.Clang, args...)
+				versteckt(c)
+				if out, err := c.CombinedOutput(); err != nil {
+					fmu.Lock()
+					if ersterFehler == nil {
+						ersterFehler = fmt.Errorf("%s: %v %s", filepath.Base(q), err, letzteZeile(out))
+					}
+					fmu.Unlock()
+					continue
+				}
+				os.WriteFile(o+".hash", []byte(h), 0o644)
+				n := fertig.Add(1)
+				rest := time.Duration(float64(time.Since(start)) / float64(n) * float64(int64(len(quellen))-n))
+				m(3, float64(n)/float64(len(quellen)), "%d / %d · %s left", n, len(quellen), dauer(rest))
+			}
+		}()
+	}
+	for _, q := range quellen {
+		if ctx.Err() != nil || ersterFehler != nil {
+			break
+		}
+		arbeiten <- q
+	}
+	close(arbeiten)
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if ersterFehler != nil {
+		return "", ersterFehler
+	}
+
+	// 4: Linken
+	m(4, 0, "")
+	bin := filepath.Join(arbeit, "WeeComp")
+	args := kit.ersetzen(kit.Link, a.SDK)
+	args = append(args, "-o", bin)
+	for _, q := range quellen {
+		args = append(args, filepath.Join(obj, strings.TrimSuffix(filepath.Base(q), ".cpp")+".o"))
+	}
+	args = append(args, kit.ersetzen(kit.Eingaben, a.SDK)...)
+	// lange Befehlszeilen (Windows: 32 KB) über eine Antwortdatei
+	rsp := filepath.Join(arbeit, "link.rsp")
+	var sb strings.Builder
+	for _, x := range args {
+		sb.WriteString(`"` + strings.ReplaceAll(filepath.ToSlash(x), `"`, `\"`) + `"` + "\n")
+	}
+	os.WriteFile(rsp, []byte(sb.String()), 0o644)
+	c := exec.CommandContext(ctx, a.Clang, "@"+rsp)
+	versteckt(c)
+	if out, err := c.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("link: %v %s", err, letzteZeile(out))
+	}
+	st, _ := os.Stat(bin)
+	m(4, 1, "%d MB", st.Size()>>20)
+
+	// 5: Symbol aus dem Cover
+	m(5, 0, "")
+	var bilder map[string]image.Image
+	var startbild image.Image
+	if cov, err := CoverLaden(ctx, id); err == nil {
+		vorn := symbol.MitWeeComp(symbol.Vorderseite(cov))
+		bilder = symbol.Bilder(vorn)
+		startbild = symbol.Startbild(vorn)
+		m(5, 1, "GameTDB")
+	} else {
+		m(5, 1, "no cover")
+	}
+
+	// 6: Packen und signieren
+	m(6, 0, "")
+	ipa, err = packen(ctx, a, kit, id, name, bin, bilder, startbild, func(f float64, t string) { m(6, f, "%s", t) })
+	if err != nil {
+		return "", err
+	}
+	melden(Ereignis{Schritt: 6, Anteil: 1, Fertig: true, IPA: ipa, Text: filepath.Base(ipa)})
+	return ipa, nil
+}
+
+func packen(ctx context.Context, a Auftrag, kit *Bausatz, id, name, bin string, bilder map[string]image.Image,
+	startbild image.Image, m func(float64, string)) (string, error) {
+	tmp, err := os.MkdirTemp(filepath.Join(Datenordner(), "arbeit"), "app-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(tmp)
+	app := filepath.Join(tmp, "Payload", "WeeComp.app")
+	os.MkdirAll(app, 0o755)
+	if err := dateiKopieren(bin, filepath.Join(app, "WeeComp"), 0o755); err != nil {
+		return "", err
+	}
+	if err := kopieren(filepath.Join(kit.Ordner, "Sys"), filepath.Join(app, "Sys")); err != nil {
+		return "", err
+	}
+
+	// Profil → Team, Bundle-ID, Berechtigungen
+	prof, err := ProfilLesen(a.Profil)
+	if err != nil {
+		return "", err
+	}
+	bid := prof.BundleID(id)
+	ent := prof.Entitlements
+	ent["application-identifier"] = prof.Team + "." + bid
+	dateiKopieren(a.Profil, filepath.Join(app, "embedded.mobileprovision"), 0o644)
+
+	var info map[string]any
+	vorlage, _ := os.ReadFile(filepath.Join(kit.Ordner, "Info.plist"))
+	if _, err := plist.Unmarshal(vorlage, &info); err != nil {
+		return "", err
+	}
+	info["CFBundleIdentifier"] = bid
+	info["CFBundleDisplayName"] = anzeigename(name)
+	info["CFBundleVersion"] = time.Now().Format("200601021504")
+	info["DTPlatformName"] = "appletvos"
+	info["DTPlatformVersion"] = "27.2"
+	info["DTSDKName"] = "appletvos27.2"
+	info["UILaunchScreen"] = map[string]any{}
+	info["UIUserInterfaceStyle"] = "Dark"
+	info["WRSteuerung"] = a.Steuerung
+	if bilder != nil {
+		v, err := os.ReadFile(filepath.Join(kit.Ordner, "vorlage.car"))
+		if err == nil {
+			if c, err := car.Ersetzen(v, bilder); err == nil {
+				os.WriteFile(filepath.Join(app, "Assets.car"), c, 0o644)
+				info["CFBundleIcons"] = map[string]any{"CFBundlePrimaryIcon": "App Icon"}
+				info["TVTopShelfImage"] = map[string]any{"TVTopShelfPrimaryImage": "Top Shelf Image",
+					"TVTopShelfPrimaryImageWide": "Top Shelf Image Wide"}
+			}
+		}
+	}
+	if startbild != nil {
+		f, _ := os.Create(filepath.Join(app, "cover.png"))
+		png.Encode(f, startbild)
+		f.Close()
+	}
+	pl, _ := plist.MarshalIndent(info, plist.XMLFormat, "  ")
+	os.WriteFile(filepath.Join(app, "Info.plist"), pl, 0o644)
+	if a.MitSpiel {
+		m(0.1, "Copying game")
+		ext := strings.ToLower(filepath.Ext(a.Spiel))
+		if err := dateiKopieren(a.Spiel, filepath.Join(app, "spiel"+ext), 0o644); err != nil {
+			return "", err
+		}
+	}
+
+	m(0.3, "Signing")
+	entp, _ := plist.MarshalIndent(ent, plist.XMLFormat, "  ")
+	entDatei := filepath.Join(tmp, "ent.plist")
+	os.WriteFile(entDatei, entp, 0o644)
+	args := []string{"sign", "--entitlements-xml-file", entDatei}
+	if a.P12 != "" {
+		args = append(args, "--p12-file", a.P12, "--p12-password", a.P12Pass)
+	}
+	args = append(args, app)
+	c := exec.CommandContext(ctx, a.Rcodesign, args...)
+	versteckt(c)
+	if out, err := c.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("sign: %v %s", err, letzteZeile(out))
+	}
+
+	m(0.5, "Writing IPA")
+	os.MkdirAll(a.Ausgabe, 0o755)
+	ipa := filepath.Join(a.Ausgabe, dateiname(name)+".ipa")
+	if err := zipSchreiben(filepath.Join(tmp, "Payload"), ipa, func(f float64) { m(0.5+0.5*f, "Writing IPA") }); err != nil {
+		return "", err
+	}
+	return ipa, nil
+}
+
+func zipSchreiben(payload, ziel string, fortschritt func(float64)) error {
+	var gesamt, bisher int64
+	filepath.Walk(payload, func(p string, i os.FileInfo, err error) error {
+		if err == nil && !i.IsDir() {
+			gesamt += i.Size()
+		}
+		return nil
+	})
+	f, err := os.Create(ziel + ".tmp")
+	if err != nil {
+		return err
+	}
+	z := zip.NewWriter(f)
+	err = filepath.Walk(payload, func(p string, i os.FileInfo, err error) error {
+		if err != nil || i.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(filepath.Dir(payload), p)
+		h, _ := zip.FileInfoHeader(i)
+		h.Name = filepath.ToSlash(rel)
+		h.Method = zip.Deflate
+		if strings.HasPrefix(filepath.Base(p), "spiel.") {
+			h.Method = zip.Store
+		}
+		w, err := z.CreateHeader(h)
+		if err != nil {
+			return err
+		}
+		r, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		defer r.Close()
+		n, err := io.Copy(w, r)
+		bisher += n
+		if gesamt > 0 {
+			fortschritt(float64(bisher) / float64(gesamt))
+		}
+		return err
+	})
+	if err == nil {
+		err = z.Close()
+	}
+	f.Close()
+	if err != nil {
+		os.Remove(ziel + ".tmp")
+		return err
+	}
+	os.Remove(ziel)
+	return os.Rename(ziel+".tmp", ziel)
+}
+
+func dateiHash(p string) string {
+	f, err := os.Open(p)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	io.Copy(h, f)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func letzteZeile(b []byte) string {
+	z := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(z) == 0 {
+		return ""
+	}
+	return z[len(z)-1]
+}
+
+func zeileMit(b []byte, s string) string {
+	for _, z := range strings.Split(string(b), "\n") {
+		if strings.Contains(z, s) {
+			return strings.TrimSpace(z)
+		}
+	}
+	return ""
+}
+
+func dauer(d time.Duration) string {
+	if d < time.Minute {
+		return "< 1 min"
+	}
+	if d < time.Hour {
+		return fmt.Sprintf("%d min", int(d.Minutes()))
+	}
+	return fmt.Sprintf("%d h %02d min", int(d.Hours()), int(d.Minutes())%60)
+}
+
+// NameAusDatei: „Mario Kart Wii (Europe) (En,Fr).rvz“ → „Mario Kart Wii“, sonst Name aus dem Disc-Kopf
+func NameAusDatei(pfad, ersatz string) string {
+	n := strings.TrimSuffix(filepath.Base(pfad), filepath.Ext(pfad))
+	if i := strings.Index(n, " ("); i > 0 {
+		n = n[:i]
+	}
+	n = strings.ReplaceAll(n, " - ", " ")
+	if n = strings.TrimSpace(n); n == "" || n == strings.ToUpper(n) && len(n) <= 6 {
+		return ersatz
+	}
+	return n
+}
+
+// anzeigename: „MarioKartWii“ aus dem Disc-Kopf bleibt so; Großbuchstaben-Namen werden nicht verändert
+func anzeigename(n string) string {
+	if n == "" {
+		return "WeeComp"
+	}
+	return n
+}
+
+func dateiname(n string) string {
+	r := strings.NewReplacer("/", "-", "\\", "-", ":", "-", "*", "", "?", "", "\"", "", "<", "", ">", "", "|", "")
+	return strings.TrimSpace(r.Replace(n))
+}
