@@ -36,6 +36,7 @@
 #include "Core/HW/SI/SI_Device.h"
 #include "VideoCommon/VideoConfig.h"
 #include "Core/WiiRecomp/tvos/WiimoteNetz.h"
+#import "Miis.h"
 #include "Core/WiiRecomp/WiiRecomp.h"
 #include "VideoCommon/WiiRecompZaehler.h"
 
@@ -149,6 +150,24 @@ static NSString* SpielName()
 @property(copy, nonatomic) void (^fertig)(void);
 @end
 
+NSString* SpielPfad(void)
+{
+  NSString* docs =
+      NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+  NSString* spiel = nil;
+  for (NSString* ext in @[@"rvz", @"iso", @"wbfs", @"wia", @"gcz", @"ciso"])
+  {
+    NSString* p = [docs stringByAppendingPathComponent:[@"spiel." stringByAppendingString:ext]];
+    if ([[NSFileManager defaultManager] fileExistsAtPath:p])
+      spiel = p;
+    if (!spiel)
+      spiel = [[NSBundle mainBundle] pathForResource:@"spiel" ofType:ext];
+    if (spiel)
+      break;
+  }
+  return spiel;
+}
+
 @implementation EinstellungenController
 {
   Einstellungen _e;
@@ -164,17 +183,17 @@ static NSString* SpielName()
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView*)tableView
 {
-  return 4;
+  return 5;
 }
 
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
 {
-  return (NSInteger[]){1, _e.steuerung == STEUERUNG_ECHT ? 2 : 1, 4, 1}[section];
+  return (NSInteger[]){1, _e.steuerung == STEUERUNG_ECHT ? 2 : 1, 4, 1, 1}[section];
 }
 
 - (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section
 {
-  return @[@"", @"Steuerung", @"Bild", @"System"][section];
+  return @[@"", @"Steuerung", @"Bild", @"System", @"Miis"][section];
 }
 
 - (UITableViewCell*)tableView:(UITableView*)tableView cellForRowAtIndexPath:(NSIndexPath*)ip
@@ -210,6 +229,10 @@ static NSString* SpielName()
   case 23:
     titel = @"Leistung anzeigen";
     wert = _e.leistung ? @"An" : @"Aus";
+    break;
+  case 40:
+    titel = @"Miis bearbeiten";
+    c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     break;
   case 30:
     titel = @"Vorübersetzten Code verwenden";
@@ -256,6 +279,9 @@ static NSString* SpielName()
     [self presentViewController:a animated:YES completion:nil];
     return;
   }
+  case 40:
+    [self.navigationController pushViewController:MiiListeErstellen() animated:YES];
+    return;
   case 20: _e.aufloesung = _e.aufloesung % 3 + 1; break;
   case 21: _e.seiten = (_e.seiten + 1) % 3; break;
   case 22: _e.fps = !_e.fps; break;
@@ -450,19 +476,7 @@ static NSString* SpielName()
       NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
   const std::string user_dir = std::string(caches.UTF8String) + "/Dolphin";
   // Spiel: zuerst Documents (einmalig per AFC aufgespielt), sonst im Bundle
-  NSString* docs =
-      NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-  NSString* spiel = nil;
-  for (NSString* ext in @[@"rvz", @"iso", @"wbfs", @"wia", @"gcz", @"ciso"])
-  {
-    NSString* p = [docs stringByAppendingPathComponent:[@"spiel." stringByAppendingString:ext]];
-    if ([[NSFileManager defaultManager] fileExistsAtPath:p])
-      spiel = p;
-    if (!spiel)
-      spiel = [[NSBundle mainBundle] pathForResource:@"spiel" ofType:ext];
-    if (spiel)
-      break;
-  }
+  NSString* spiel = SpielPfad();
 
   WindowSystemInfo wsi;
   wsi.type = WindowSystemType::MacOS;  // Metal-Backend: CAMetalLayer als Zeichenfläche
@@ -470,6 +484,7 @@ static NSString* SpielName()
   wsi.render_surface_scale = self.view.contentScaleFactor;
 
   SchreibeBelegung(user_dir, einst.steuerung);
+  MiisWiederherstellen();
   WiimoteReal::NetzBrueckeSetzen(einst.steuerung == STEUERUNG_ECHT ? std::string(einst.bruecke.UTF8String) : "");
   UICommon::SetUserDirectory(user_dir);
   UICommon::Init();
@@ -503,6 +518,8 @@ static NSString* SpielName()
   }
 
   // Testlauf: Documents/start.sav nach dem Start laden
+  NSString* docs =
+      NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
   NSString* stand = [docs stringByAppendingPathComponent:@"start.sav"];
   if ([[NSFileManager defaultManager] fileExistsAtPath:stand])
   {

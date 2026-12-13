@@ -1,6 +1,8 @@
 # WiiRecomp: tvOS-App (Dolphin-Kern + vorübersetzter Code + UIKit-Frontend)
 add_executable(wiirecomp-tvos
   main.mm
+  Miis.mm
+  MiiBild.cpp
   Host.cpp
 )
 target_compile_options(wiirecomp-tvos PRIVATE -fobjc-arc)
@@ -10,6 +12,7 @@ target_link_libraries(wiirecomp-tvos PRIVATE
   uicommon
   "-framework UIKit"
   "-framework QuartzCore"
+  "-framework CoreGraphics"
   "-framework Metal"
   "-framework GameController"
   "-framework AVFoundation"

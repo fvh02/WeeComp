@@ -26,6 +26,8 @@ if [ ! -f $B/build.ninja ]; then
   [ -n "$LTO" ] && P="$P -flto=thin"
   cmake $B -DCMAKE_C_FLAGS="$P" -DCMAKE_CXX_FLAGS="$P" -DCMAKE_OBJC_FLAGS="$P" -DCMAKE_OBJCXX_FLAGS="$P" >/dev/null
 fi
+# Konfiguration auffrischen (neue Quelldateien in CMakeLists.txt)
+cmake $B >/dev/null
 cd $B
 ninja -t commands wiirecomp-tvos | tail -1 > link.txt
 ninja $(tr " " "\n" < link.txt | grep -E "\.a$|\.o$" | grep -v gen-stub)
