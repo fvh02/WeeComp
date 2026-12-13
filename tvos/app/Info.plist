@@ -18,6 +18,7 @@
   <key>GCSupportsControllerUserInteraction</key><true/>
   <key>GCSupportedGameControllers</key>
   <array><dict><key>ProfileName</key><string>ExtendedGamepad</string></dict></array>
+  <key>NSLocalNetworkUsageDescription</key><string>Verbindet echte Wiimotes über die Wiimote-Brücke im Heimnetz.</string>
   <key>UIApplicationExitsOnSuspend</key><false/>
   <key>UIApplicationSceneManifest</key>
   <dict>

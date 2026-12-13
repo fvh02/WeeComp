@@ -3,7 +3,7 @@ const $ = (s, e = document) => e.querySelector(s);
 let zustand = null;
 let auswahl = localStorage.getItem("auswahl") || "";
 
-const STEUERUNG = [["gc", "GameCube controller"], ["wiimote", "Wii Remote + Nunchuk"], ["seitlich", "Wii Remote sideways"]];
+const STEUERUNG = [["gc", "GameCube controller"], ["wiimote", "Wii Remote + Nunchuk"], ["seitlich", "Wii Remote sideways"], ["echt", "Real Wii Remote (experimental)"]];
 
 async function api(pfad, daten) {
   const r = await fetch("/api/" + pfad, {method: daten === undefined ? "GET" : "POST",

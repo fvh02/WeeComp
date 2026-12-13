@@ -277,7 +277,7 @@ index 0d66890..91a7c38 100644
    {
      pthread_jit_write_protect_np(1);
 diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
-index 93102fa..f40bad7 100644
+index 93102fa..ea1480a 100644
 --- a/Source/Core/Core/CMakeLists.txt
 +++ b/Source/Core/Core/CMakeLists.txt
 @@ -542,6 +542,10 @@ add_library(core
@@ -300,7 +300,7 @@ index 93102fa..f40bad7 100644
  
  PRIVATE
    FatFs
-@@ -701,6 +703,11 @@ PRIVATE
+@@ -701,6 +703,20 @@ PRIVATE
    ZLIB::ZLIB
  )
  
@@ -309,9 +309,42 @@ index 93102fa..f40bad7 100644
 +  target_link_libraries(core PUBLIC videoogl videosoftware)
 +endif()
 +
++# WiiRecomp: echte Wiimotes über eine Bluetooth-Brücke im Netz
++if(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++  target_sources(core PRIVATE
++    WiiRecomp/tvos/WiimoteNetz.cpp
++    WiiRecomp/tvos/WiimoteNetz.h
++  )
++  target_compile_definitions(core PRIVATE WIIRECOMP_WIIMOTE_NETZ)
++endif()
++
  if(LIBUDEV_FOUND)
    target_include_directories(core PRIVATE ${LIBUDEV_INCLUDE_DIR})
    target_link_libraries(core PRIVATE ${LIBUDEV_LIBRARY})
+diff --git a/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp b/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp
+index 8f2dff9..487a5cb 100644
+--- a/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp
++++ b/Source/Core/Core/HW/WiimoteReal/WiimoteReal.cpp
+@@ -23,6 +23,9 @@
+ #include "Core/HW/WiimoteReal/IOLinux.h"
+ #include "Core/HW/WiimoteReal/IOWin.h"
+ #include "Core/HW/WiimoteReal/IOhidapi.h"
++#ifdef WIIRECOMP_WIIMOTE_NETZ
++#include "Core/WiiRecomp/tvos/WiimoteNetz.h"
++#endif
+ #include "Core/System.h"
+ 
+ #include "InputCommon/ControllerInterface/ControllerInterface.h"
+@@ -635,6 +638,9 @@ void WiimoteScanner::ThreadFunc()
+     m_backends.emplace_back(std::make_unique<WiimoteScannerAndroid>());
+     m_backends.emplace_back(std::make_unique<WiimoteScannerWindows>());
+     m_backends.emplace_back(std::make_unique<WiimoteScannerHidapi>());
++#ifdef WIIRECOMP_WIIMOTE_NETZ
++    m_backends.emplace_back(std::make_unique<WiimoteScannerNetz>());
++#endif
+   }
+ 
+   while (m_scan_thread_running.IsSet())
 diff --git a/Source/Core/Core/MemTools.cpp b/Source/Core/Core/MemTools.cpp
 index a7919fb..c8405b3 100644
 --- a/Source/Core/Core/MemTools.cpp

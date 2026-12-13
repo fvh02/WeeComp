@@ -26,26 +26,31 @@
 
 #include "Core/HW/SI/SI_Device.h"
 #include "VideoCommon/VideoConfig.h"
+#include "Core/WiiRecomp/tvos/WiimoteNetz.h"
 
 // Beim ersten Start: GameCube-Controller an Port 1 auf das GameController-Gerät legen
 // ---------------------------------------------------------------------------------------------
 // Einstellungen (NSUserDefaults, Vorgaben aus Info.plist)
-enum Steuerung : NSInteger { STEUERUNG_GC = 0, STEUERUNG_NUNCHUK = 1, STEUERUNG_SEITLICH = 2 };
+enum Steuerung : NSInteger { STEUERUNG_GC = 0, STEUERUNG_NUNCHUK = 1, STEUERUNG_SEITLICH = 2, STEUERUNG_ECHT = 3 };
+static NSString* const BRUECKE_VORGABE = @"wiibruecke.local";
 
 struct Einstellungen
 {
   NSInteger steuerung, aufloesung, seiten;  // aufloesung: 1..3, seiten: 0 auto, 1 16:9, 2 4:3
   bool fps, aot;
+  NSString* bruecke;  // Rechnername der Wiimote-Brücke
 
   static Einstellungen Laden()
   {
     NSUserDefaults* d = NSUserDefaults.standardUserDefaults;
     NSString* plist = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"WRSteuerung"];
     const NSInteger vorgabe = [plist isEqualToString:@"wiimote"] ? STEUERUNG_NUNCHUK :
-                              [plist isEqualToString:@"seitlich"] ? STEUERUNG_SEITLICH : STEUERUNG_GC;
-    [d registerDefaults:@{@"steuerung": @(vorgabe), @"aufloesung": @1, @"seiten": @0, @"fps": @NO, @"aot": @YES}];
+                              [plist isEqualToString:@"seitlich"] ? STEUERUNG_SEITLICH :
+                              [plist isEqualToString:@"echt"] ? STEUERUNG_ECHT : STEUERUNG_GC;
+    [d registerDefaults:@{@"steuerung": @(vorgabe), @"aufloesung": @1, @"seiten": @0, @"fps": @NO, @"aot": @YES,
+                          @"bruecke": BRUECKE_VORGABE}];
     return {[d integerForKey:@"steuerung"], [d integerForKey:@"aufloesung"], [d integerForKey:@"seiten"],
-            (bool)[d boolForKey:@"fps"], (bool)[d boolForKey:@"aot"]};
+            (bool)[d boolForKey:@"fps"], (bool)[d boolForKey:@"aot"], [d stringForKey:@"bruecke"]};
   }
   void Speichern() const
   {
@@ -55,6 +60,7 @@ struct Einstellungen
     [d setInteger:seiten forKey:@"seiten"];
     [d setBool:fps forKey:@"fps"];
     [d setBool:aot forKey:@"aot"];
+    [d setObject:bruecke forKey:@"bruecke"];
   }
 };
 
@@ -104,8 +110,17 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
          "Shake/X = `Button Y`\nShake/Y = `Button Y`\nShake/Z = `Button Y`\n"
          "Tilt/Left = `Shoulder L`\nTilt/Right = `Shoulder R`\nExtension = None\n";
   }
-  for (int i = steuerung == STEUERUNG_GC ? 1 : 2; i <= 4; ++i)
-    f << "[Wiimote" << i << "]\nSource = 0\n";
+  if (steuerung == STEUERUNG_ECHT)
+  {
+    // Echte Wiimotes über die Brücke: alle vier Plätze auf „Real“
+    for (int i = 1; i <= 4; ++i)
+      f << "[Wiimote" << i << "]\nSource = 2\n";
+  }
+  else
+  {
+    for (int i = steuerung == STEUERUNG_GC ? 1 : 2; i <= 4; ++i)
+      f << "[Wiimote" << i << "]\nSource = 0\n";
+  }
   f << "[BalanceBoard]\nSource = 0\n";
 }
 
@@ -141,7 +156,7 @@ static NSString* SpielName()
 
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
 {
-  return (NSInteger[]){1, 1, 3, 1}[section];
+  return (NSInteger[]){1, _e.steuerung == STEUERUNG_ECHT ? 2 : 1, 3, 1}[section];
 }
 
 - (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section
@@ -161,7 +176,11 @@ static NSString* SpielName()
     break;
   case 10:
     titel = @"Controller";
-    wert = @[@"GameCube-Controller", @"Wiimote + Nunchuk", @"Wiimote quer"][_e.steuerung];
+    wert = @[@"GameCube-Controller", @"Wiimote + Nunchuk", @"Wiimote quer", @"Echte Wiimote (experimentell)"][_e.steuerung];
+    break;
+  case 11:
+    titel = @"Wiimote-Brücke";
+    wert = _e.bruecke;
     break;
   case 20:
     titel = @"Auflösung";
@@ -193,7 +212,33 @@ static NSString* SpielName()
     _e.Speichern();
     [self dismissViewControllerAnimated:YES completion:self.fertig];
     return;
-  case 10: _e.steuerung = (_e.steuerung + 1) % 3; break;
+  case 10:
+    _e.steuerung = (_e.steuerung + 1) % 4;
+    _e.Speichern();
+    [tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
+    return;
+  case 11:
+  {
+    UIAlertController* a = [UIAlertController alertControllerWithTitle:@"Wiimote-Brücke"
+                                                                message:nil
+                                                         preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField* t) {
+      t.text = self->_e.bruecke;
+      t.keyboardType = UIKeyboardTypeURL;
+      t.autocapitalizationType = UITextAutocapitalizationTypeNone;
+      t.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Abbrechen" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Speichern" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+      NSString* neu = [a.textFields.firstObject.text
+          stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+      self->_e.bruecke = neu.length ? neu : BRUECKE_VORGABE;
+      self->_e.Speichern();
+      [tableView reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationNone];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+    return;
+  }
   case 20: _e.aufloesung = _e.aufloesung % 3 + 1; break;
   case 21: _e.seiten = (_e.seiten + 1) % 3; break;
   case 22: _e.fps = !_e.fps; break;
@@ -405,6 +450,7 @@ static NSString* SpielName()
   wsi.render_surface_scale = self.view.contentScaleFactor;
 
   SchreibeBelegung(user_dir, einst.steuerung);
+  WiimoteReal::NetzBrueckeSetzen(einst.steuerung == STEUERUNG_ECHT ? std::string(einst.bruecke.UTF8String) : "");
   UICommon::SetUserDirectory(user_dir);
   UICommon::Init();
   // Grundeinstellungen für WiiRecomp auf tvOS

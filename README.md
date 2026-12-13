@@ -33,6 +33,17 @@ Games and covers in the screenshots are made up.
 - tvOS SDK (`AppleTVOS.sdk` or `.tar.gz`)
 - tvOS provisioning profile (`.mobileprovision`) and certificate (`.p12`)
 
+## Real Wii Remotes (experimental)
+
+Not tested with a real Wii Remote yet. Needs a Raspberry Pi (or other Linux device with Bluetooth) near the TV.
+
+1. On the Pi: `sudo sh werkzeuge/wiibruecke/installieren.sh`
+2. Hostname of the Pi: `wiibruecke`, or enter its name or IP in the app under Wiimote-Brücke
+3. Build the game with **Real Wii Remote**
+4. Press 1 and 2 on the Wii Remote
+
+Pointing needs a powered sensor bar.
+
 ## Build
 
 Linux with Docker and Git.
