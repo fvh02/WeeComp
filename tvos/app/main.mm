@@ -85,8 +85,10 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
   mkdir(user_dir.c_str(), 0755);
   mkdir(cfg.c_str(), 0755);
   {
+    // Spieler n = n-ter verbundener Controller
     std::ofstream f(cfg + "/GCPadNew.ini");
-    f << "[GCPad1]\nDevice = GCController/0/Gamepad\n"
+    for (int i = 1; i <= 4; ++i)
+      f << "[GCPad" << i << "]\nDevice = GCController/" << i - 1 << "/Gamepad\n"
          "Buttons/A = `Button A`\nButtons/B = `Button B`\nButtons/X = `Button X`\n"
          "Buttons/Y = `Button Y`\nButtons/Z = `Shoulder R`\nButtons/Start = `Menu`\n"
          "Main Stick/Up = `Left Y+`\nMain Stick/Down = `Left Y-`\n"
@@ -97,10 +99,16 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
          "Triggers/L-Analog = `Trigger L`\nTriggers/R-Analog = `Trigger R`\n"
          "D-Pad/Up = `Pad Up`\nD-Pad/Down = `Pad Down`\nD-Pad/Left = `Pad Left`\nD-Pad/Right = `Pad Right`\n";
   }
+  // Wiimotes nur für beim Start verbundene Controller (sonst gelten immer vier als verbunden)
+  int anzahl = 0;
+  for (GCController* c in GCController.controllers)
+    anzahl += c.extendedGamepad ? 1 : 0;
+  anzahl = std::clamp(anzahl, 1, 4);
   std::ofstream f(cfg + "/WiimoteNew.ini");
   if (steuerung == STEUERUNG_NUNCHUK)
   {
-    f << "[Wiimote1]\nSource = 1\nDevice = GCController/0/Gamepad\n"
+    for (int i = 1; i <= anzahl; ++i)
+      f << "[Wiimote" << i << "]\nSource = 1\nDevice = GCController/" << i - 1 << "/Gamepad\n"
          "Buttons/A = `Button A`\nButtons/B = `Trigger R`\nButtons/1 = `Button X`\n"
          "Buttons/2 = `Button Y`\nButtons/- = `Options`\nButtons/+ = `Menu`\nButtons/Home = `Stick L`\n"
          "D-Pad/Up = `Pad Up`\nD-Pad/Down = `Pad Down`\nD-Pad/Left = `Pad Left`\nD-Pad/Right = `Pad Right`\n"
@@ -115,7 +123,9 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
   else if (steuerung == STEUERUNG_SEITLICH)
   {
     // Wiimote quer (z. B. Jump'n'Runs): 2 = springen, 1 = rennen, Steuerkreuz = linker Stick oder Pad
-    f << "[Wiimote1]\nSource = 1\nDevice = GCController/0/Gamepad\nOptions/Sideways Wiimote = True\n"
+    for (int i = 1; i <= anzahl; ++i)
+      f << "[Wiimote" << i << "]\nSource = 1\nDevice = GCController/" << i - 1
+        << "/Gamepad\nOptions/Sideways Wiimote = True\n"
          "Buttons/2 = `Button A`\nButtons/1 = `Button X`\nButtons/A = `Button B`\nButtons/B = `Trigger R`\n"
          "Buttons/- = `Options`\nButtons/+ = `Menu`\nButtons/Home = `Stick L`\n"
          "D-Pad/Up = `Pad Up` | `Left Y+`\nD-Pad/Down = `Pad Down` | `Left Y-`\n"
@@ -132,7 +142,7 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
   }
   else
   {
-    for (int i = steuerung == STEUERUNG_GC ? 1 : 2; i <= 4; ++i)
+    for (int i = steuerung == STEUERUNG_GC ? 1 : anzahl + 1; i <= 4; ++i)
       f << "[Wiimote" << i << "]\nSource = 0\n";
   }
   f << "[BalanceBoard]\nSource = 0\n";
@@ -494,7 +504,12 @@ NSString* SpielPfad(void)
   Config::SetBase(Config::MAIN_GFX_BACKEND, std::string("Metal"));
   Config::SetBase(Config::MAIN_FASTMEM, false);
   Config::SetBase(Config::MAIN_FASTMEM_ARENA, false);
-  Config::SetBase(Config::GetInfoForSIDevice(0), SerialInterface::SIDEVICE_GC_CONTROLLER);
+  // Spieler n = n-ter Controller: GameCube-Steuerung belegt alle vier GameCube-Anschlüsse, die
+  // Wiimote-Steuerungen keinen (sonst steuert Controller 1 zugleich Wiimote 1 und GameCube-Pad 1)
+  for (int i = 0; i < 4; ++i)
+    Config::SetBase(Config::GetInfoForSIDevice(i), einst.steuerung == STEUERUNG_GC ?
+                                                       SerialInterface::SIDEVICE_GC_CONTROLLER :
+                                                       SerialInterface::SIDEVICE_NONE);
   Config::SetBase(Config::GFX_EFB_SCALE, int(einst.aufloesung));
   Config::SetBase(Config::GFX_ASPECT_RATIO,
                   einst.seiten == 1 ? AspectMode::ForceWide : einst.seiten == 2 ? AspectMode::ForceStandard : AspectMode::Auto);
