@@ -276,6 +276,43 @@ index 0d66890..91a7c38 100644
    if (JITPageWriteNestCounter() == 0)
    {
      pthread_jit_write_protect_np(1);
+diff --git a/Source/Core/Common/Thread.cpp b/Source/Core/Common/Thread.cpp
+index 8f8f691..227c206 100644
+--- a/Source/Core/Common/Thread.cpp
++++ b/Source/Core/Common/Thread.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "Common/Thread.h"
+ 
++#include <string_view>
++
+ #ifdef _WIN32
+ #include <windows.h>
+ #include <processthreadsapi.h>
+@@ -12,6 +14,8 @@
+ #endif
+ 
+ #ifdef __APPLE__
++#include <TargetConditionals.h>
++#include <pthread/qos.h>
+ #include <mach/mach.h>
+ #elif defined BSD4_4 || defined __FreeBSD__ || defined __OpenBSD__
+ #include <pthread_np.h>
+@@ -160,6 +164,14 @@ void SetCurrentThreadName(const char* name)
+ {
+ #ifdef __APPLE__
+   pthread_setname_np(name);
++#if TARGET_OS_TV
++  // WiiRecomp: Emulations-Threads mit höchster Priorität, damit tvOS sie auf den Performance-Kernen hält
++  if (std::string_view(name) == "CPU thread" || std::string_view(name) == "CPU-GPU thread" ||
++      std::string_view(name) == "Video thread")
++  {
++    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
++  }
++#endif
+ #elif defined __FreeBSD__ || defined __OpenBSD__
+   pthread_set_name_np(pthread_self(), name);
+ #elif defined(__NetBSD__)
 diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
 index 93102fa..ea1480a 100644
 --- a/Source/Core/Core/CMakeLists.txt
@@ -373,7 +410,7 @@ index a7919fb..c8405b3 100644
  static struct sigaction old_sa_segv;
  #if defined(__APPLE__)
 diff --git a/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp b/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp
-index 5717ba1..740f3d6 100644
+index 5717ba1..d78ba4f 100644
 --- a/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp
 +++ b/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp
 @@ -17,6 +17,7 @@
@@ -403,7 +440,7 @@ index 5717ba1..740f3d6 100644
    return true;
  }
  
-@@ -103,6 +109,7 @@ void CachedInterpreter::Run()
+@@ -103,9 +109,11 @@ void CachedInterpreter::Run()
      // Start new timing slice
      // NOTE: Exceptions may change PC
      core_timing.Advance();
@@ -411,7 +448,11 @@ index 5717ba1..740f3d6 100644
  
      do
      {
-@@ -226,6 +233,65 @@ s32 CachedInterpreter::CheckIdle(PowerPC::PowerPCState& ppc_state,
++      ++WiiRecomp::g_runs;
+       ExecuteOneBlock();
+     } while (m_ppc_state.downcount > 0 && *state_ptr == CPU::State::Running);
+   }
+@@ -226,6 +234,66 @@ s32 CachedInterpreter::CheckIdle(PowerPC::PowerPCState& ppc_state,
    return sizeof(AnyCallback) + sizeof(operands);
  }
  
@@ -419,6 +460,7 @@ index 5717ba1..740f3d6 100644
 +                                const AotBlockOperands& operands)
 +{
 +  static const bool validate = WiiRecomp::ValidationEnabled();
++  ++WiiRecomp::g_aot_runs;
 +  const bool ok = validate ? WiiRecomp::ValidateBlock(ppc_state, *operands.ctx, *operands.block) :
 +                             operands.block->fn(ppc_state, *operands.ctx);
 +  if (ok && operands.idle_timing &&
@@ -477,7 +519,7 @@ index 5717ba1..740f3d6 100644
  bool CachedInterpreter::HandleFunctionHooking(u32 address)
  {
    // CachedInterpreter inherits from JitBase and is considered a JIT by relevant code.
-@@ -360,6 +426,16 @@ bool CachedInterpreter::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
+@@ -360,6 +428,16 @@ bool CachedInterpreter::DoJit(u32 em_address, JitBlock* b, u32 nextPC)
    auto& cpu = m_system.GetCPU();
    auto& breakpoints = power_pc.GetBreakPoints();
  
@@ -1027,6 +1069,48 @@ index ff8480e..b41da51 100644
  
  #include <Metal/Metal.h>
  #include <QuartzCore/QuartzCore.h>
+diff --git a/Source/Core/VideoBackends/Metal/MTLStateTracker.mm b/Source/Core/VideoBackends/Metal/MTLStateTracker.mm
+index a9fb4e6..fcf0fdc 100644
+--- a/Source/Core/VideoBackends/Metal/MTLStateTracker.mm
++++ b/Source/Core/VideoBackends/Metal/MTLStateTracker.mm
+@@ -23,6 +23,7 @@
+ #include "VideoCommon/Statistics.h"
+ #include "VideoCommon/VertexShaderManager.h"
+ #include "VideoCommon/VideoConfig.h"
++#include "VideoCommon/WiiRecompZaehler.h"
+ 
+ static constexpr u32 PERF_QUERY_BUFFER_SIZE = 512;
+ 
+@@ -443,6 +444,8 @@ void Metal::StateTracker::FlushEncoders()
+ 
+ void Metal::StateTracker::WaitForFlushedEncoders()
+ {
++  WiiRecompZaehler::gpu_warten_anzahl.fetch_add(1, std::memory_order_relaxed);
++  WiiRecompZaehler::Stoppuhr uhr{WiiRecompZaehler::gpu_warten_ns};
+   [m_last_render_cmdbuf waitUntilCompleted];
+ }
+ 
+diff --git a/Source/Core/VideoBackends/Metal/MTLTexture.mm b/Source/Core/VideoBackends/Metal/MTLTexture.mm
+index 4358d29..2ab0ed7 100644
+--- a/Source/Core/VideoBackends/Metal/MTLTexture.mm
++++ b/Source/Core/VideoBackends/Metal/MTLTexture.mm
+@@ -8,6 +8,7 @@
+ 
+ #include "VideoBackends/Metal/MTLGfx.h"
+ #include "VideoBackends/Metal/MTLStateTracker.h"
++#include "VideoCommon/WiiRecompZaehler.h"
+ 
+ Metal::Texture::Texture(MRCOwned<id<MTLTexture>> tex, const TextureConfig& config)
+     : AbstractTexture(config), m_tex(std::move(tex))
+@@ -184,6 +185,8 @@ void Metal::StagingTexture::Flush()
+     // Flush while we wait, since who knows how long we'll be sitting here
+     g_state_tracker->FlushEncoders();
+     g_state_tracker->NotifyOfCPUGPUSync();
++    WiiRecompZaehler::gpu_warten_anzahl.fetch_add(1, std::memory_order_relaxed);
++    WiiRecompZaehler::Stoppuhr uhr{WiiRecompZaehler::gpu_warten_ns};
+     [m_wait_buffer waitUntilCompleted];
+   }
+   m_wait_buffer = nullptr;
 diff --git a/Source/Core/VideoBackends/Metal/MTLUtil.h b/Source/Core/VideoBackends/Metal/MTLUtil.h
 index 1752c82..935475f 100644
 --- a/Source/Core/VideoBackends/Metal/MTLUtil.h
@@ -1043,10 +1127,18 @@ index 1752c82..935475f 100644
  
  #include <vector>
 diff --git a/Source/Core/VideoBackends/Metal/MTLUtil.mm b/Source/Core/VideoBackends/Metal/MTLUtil.mm
-index 9298c5b..6fb607c 100644
+index 9298c5b..2bf43b2 100644
 --- a/Source/Core/VideoBackends/Metal/MTLUtil.mm
 +++ b/Source/Core/VideoBackends/Metal/MTLUtil.mm
-@@ -79,7 +79,11 @@ void Metal::Util::PopulateBackendInfo(BackendInfo* backend_info)
+@@ -15,6 +15,7 @@
+ #include "VideoCommon/DriverDetails.h"
+ #include "VideoCommon/ShaderCompileUtils.h"
+ #include "VideoCommon/Spirv.h"
++#include "VideoCommon/WiiRecompZaehler.h"
+ 
+ Metal::DeviceFeatures Metal::g_features;
+ 
+@@ -79,7 +80,11 @@ void Metal::Util::PopulateBackendInfo(BackendInfo* backend_info)
    backend_info->bSupportsDynamicVertexLoader = true;
    backend_info->bSupportsVSLinePointExpand = true;
    backend_info->bSupportsHDROutput =
@@ -1058,7 +1150,20 @@ index 9298c5b..6fb607c 100644
  }
  
  void Metal::Util::PopulateBackendInfoAdapters(BackendInfo* backend_info,
-@@ -552,7 +556,7 @@ Metal::Util::TranslateShaderToMSL(ShaderStage stage, std::string_view source,
+@@ -148,7 +153,11 @@ static bool RenderSinglePixel(id<MTLDevice> dev, id<MTLFunction> vs, id<MTLFunct
+   [download_encoder endEncoding];
+ 
+   [cmdbuf commit];
+-  [cmdbuf waitUntilCompleted];
++  {
++    WiiRecompZaehler::gpu_warten_anzahl.fetch_add(1, std::memory_order_relaxed);
++    WiiRecompZaehler::Stoppuhr uhr{WiiRecompZaehler::gpu_warten_ns};
++    [cmdbuf waitUntilCompleted];
++  }
+ 
+   memcpy(px_out, [buf contents], sizeof(*px_out));
+   return [cmdbuf status] == MTLCommandBufferStatusCompleted;
+@@ -552,7 +561,7 @@ Metal::Util::TranslateShaderToMSL(ShaderStage stage, std::string_view source,
    spirv_cross::CompilerMSL::Options options;
  #if TARGET_OS_OSX
    options.platform = spirv_cross::CompilerMSL::Options::macOS;
@@ -1093,3 +1198,61 @@ index 98eb651..c8b9bc2 100644
    if (loader_type == VertexLoaderType::Software)
    {
      return std::make_unique<VertexLoader>(vtx_desc, vtx_attr);
+diff --git a/Source/Core/VideoCommon/VertexLoaderManager.cpp b/Source/Core/VideoCommon/VertexLoaderManager.cpp
+index 809b69a..85e3b45 100644
+--- a/Source/Core/VideoCommon/VertexLoaderManager.cpp
++++ b/Source/Core/VideoCommon/VertexLoaderManager.cpp
+@@ -32,6 +32,12 @@
+ #include "VideoCommon/VertexShaderManager.h"
+ #include "VideoCommon/VideoConfig.h"
+ #include "VideoCommon/XFMemory.h"
++#include "VideoCommon/WiiRecompZaehler.h"
++
++namespace WiiRecompZaehler
++{
++std::atomic<u64> gpu_warten_ns{0}, gpu_warten_anzahl{0}, vertex_ns{0};
++}
+ 
+ namespace VertexLoaderManager
+ {
+@@ -452,6 +458,7 @@ int RunVertices(int vtx_attr_group, OpcodeDecoder::Primitive primitive, int coun
+       DataReader dst = g_vertex_manager->PrepareForAdditionalData(primitive, run, stride,
+                                                                   cullall || can_cpu_cull);
+ 
++      WiiRecompZaehler::Stoppuhr uhr{WiiRecompZaehler::vertex_ns};
+       const int num_loaded = loader->RunVertices(src, dst.GetPointer(), run);
+       src += loader->m_vertex_size * max_vertices;
+ 
+diff --git a/Source/Core/VideoCommon/WiiRecompZaehler.h b/Source/Core/VideoCommon/WiiRecompZaehler.h
+new file mode 100644
+index 0000000..75e2f5a
+--- /dev/null
++++ b/Source/Core/VideoCommon/WiiRecompZaehler.h
+@@ -0,0 +1,27 @@
++// WiiRecomp: Zeitmesser für die Leistungsanzeige der tvOS-App (Grafik-Thread)
++#pragma once
++
++#include <atomic>
++#include <chrono>
++
++#include "Common/CommonTypes.h"
++
++namespace WiiRecompZaehler
++{
++// definiert in VertexLoaderManager.cpp (eine Stelle, sonst entstehen bei LTO mehrere Kopien)
++extern std::atomic<u64> gpu_warten_ns, gpu_warten_anzahl, vertex_ns;
++
++// misst die Lebensdauer und addiert sie auf den Zähler
++struct Stoppuhr
++{
++  std::atomic<u64>& ziel;
++  std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
++  ~Stoppuhr()
++  {
++    ziel.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(
++                       std::chrono::steady_clock::now() - start)
++                       .count(),
++                   std::memory_order_relaxed);
++  }
++};
++}  // namespace WiiRecompZaehler

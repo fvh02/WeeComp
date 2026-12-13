@@ -7,12 +7,13 @@ Not affiliated with Nintendo. No games, keys or firmware included. Use only game
 
 ## Kompatibilität
 
-🟢 Working > 🟡 Working with bugs > 🟣 Untested > 🔴 Not Working
+🟢 Working > 🟡 Working with bugs > 🔵 Work in Progress > 🟣 Untested > 🔴 Not Working
 
 | Spiel | Status |
 |---|---|
+| Mii creation | 🔵 Work in Progress |
 | Wii Sports | 🟣 Untested |
-| Mario Kart Wii | [🟡 in game](MarioKartWii.md) |
+| Mario Kart Wii | [🟡 Playable (Controller)](MarioKartWii.md) |
 | Wii Sports Resort | 🟣 Untested |
 | New Super Mario Bros. Wii | 🟣 Untested |
 | Wii Play | 🟣 Untested |
@@ -41,6 +42,11 @@ Not affiliated with Nintendo. No games, keys or firmware included. Use only game
 | Metroid Prime 3: Corruption | 🟣 Untested |
 | Mario Strikers Charged | 🟣 Untested |
 | Super Paper Mario | 🟣 Untested |
+| Spectrobes Origins | 🟣 Untested |
+| Zelda: Twilight Princess | 🟣 Untested |
+| Mario Party 9 | 🟣 Untested |
+| Need for Speed Undercover | 🟣 Untested |
+| Zelda: Skyward Sword | 🟣 Untested |
 
 If you run into any bugs or crashes feel free to comment and I will try to fix it. 
 

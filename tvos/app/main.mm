@@ -2,6 +2,15 @@
 #import <QuartzCore/QuartzCore.h>
 #import <GameController/GameController.h>
 #import <UIKit/UIKit.h>
+#include <mach/mach.h>
+#include <pthread.h>
+#include <map>
+#include <mach-o/dyld.h>
+#include <os/log.h>
+#include <algorithm>
+#include <fmt/format.h>
+#include <unordered_map>
+#include <vector>
 
 #include <memory>
 #include <string>
@@ -27,6 +36,8 @@
 #include "Core/HW/SI/SI_Device.h"
 #include "VideoCommon/VideoConfig.h"
 #include "Core/WiiRecomp/tvos/WiimoteNetz.h"
+#include "Core/WiiRecomp/WiiRecomp.h"
+#include "VideoCommon/WiiRecompZaehler.h"
 
 // Beim ersten Start: GameCube-Controller an Port 1 auf das GameController-Gerät legen
 // ---------------------------------------------------------------------------------------------
@@ -37,7 +48,7 @@ static NSString* const BRUECKE_VORGABE = @"wiibruecke.local";
 struct Einstellungen
 {
   NSInteger steuerung, aufloesung, seiten;  // aufloesung: 1..3, seiten: 0 auto, 1 16:9, 2 4:3
-  bool fps, aot;
+  bool fps, aot, leistung;
   NSString* bruecke;  // Rechnername der Wiimote-Brücke
 
   static Einstellungen Laden()
@@ -47,10 +58,11 @@ struct Einstellungen
     const NSInteger vorgabe = [plist isEqualToString:@"wiimote"] ? STEUERUNG_NUNCHUK :
                               [plist isEqualToString:@"seitlich"] ? STEUERUNG_SEITLICH :
                               [plist isEqualToString:@"echt"] ? STEUERUNG_ECHT : STEUERUNG_GC;
-    [d registerDefaults:@{@"steuerung": @(vorgabe), @"aufloesung": @1, @"seiten": @0, @"fps": @NO, @"aot": @YES,
+    [d registerDefaults:@{@"steuerung": @(vorgabe), @"aufloesung": @1, @"seiten": @0, @"fps": @NO, @"aot": @YES, @"leistung": @NO,
                           @"bruecke": BRUECKE_VORGABE}];
     return {[d integerForKey:@"steuerung"], [d integerForKey:@"aufloesung"], [d integerForKey:@"seiten"],
-            (bool)[d boolForKey:@"fps"], (bool)[d boolForKey:@"aot"], [d stringForKey:@"bruecke"]};
+            (bool)[d boolForKey:@"fps"], (bool)[d boolForKey:@"aot"], (bool)[d boolForKey:@"leistung"],
+            [d stringForKey:@"bruecke"]};
   }
   void Speichern() const
   {
@@ -60,6 +72,7 @@ struct Einstellungen
     [d setInteger:seiten forKey:@"seiten"];
     [d setBool:fps forKey:@"fps"];
     [d setBool:aot forKey:@"aot"];
+    [d setBool:leistung forKey:@"leistung"];
     [d setObject:bruecke forKey:@"bruecke"];
   }
 };
@@ -156,7 +169,7 @@ static NSString* SpielName()
 
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
 {
-  return (NSInteger[]){1, _e.steuerung == STEUERUNG_ECHT ? 2 : 1, 3, 1}[section];
+  return (NSInteger[]){1, _e.steuerung == STEUERUNG_ECHT ? 2 : 1, 4, 1}[section];
 }
 
 - (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section
@@ -193,6 +206,10 @@ static NSString* SpielName()
   case 22:
     titel = @"Bildrate anzeigen";
     wert = _e.fps ? @"An" : @"Aus";
+    break;
+  case 23:
+    titel = @"Leistung anzeigen";
+    wert = _e.leistung ? @"An" : @"Aus";
     break;
   case 30:
     titel = @"Vorübersetzten Code verwenden";
@@ -242,6 +259,7 @@ static NSString* SpielName()
   case 20: _e.aufloesung = _e.aufloesung % 3 + 1; break;
   case 21: _e.seiten = (_e.seiten + 1) % 3; break;
   case 22: _e.fps = !_e.fps; break;
+  case 23: _e.leistung = !_e.leistung; break;
   case 30: _e.aot = !_e.aot; break;
   }
   _e.Speichern();
@@ -338,13 +356,14 @@ static NSString* SpielName()
 @end
 
 // ---------------------------------------------------------------------------------------------
-@interface SpielController : UIViewController
+@interface SpielController : GCEventViewController
 @end
 
 @implementation SpielController
 {
   CADisplayLink* _link;
   bool _gestartet;
+  UILabel* _leistung;
   StartBild* _start;
   NSTimer* _warten;
   NSTimer* _pad;
@@ -419,6 +438,7 @@ static NSString* SpielName()
   if (_gestartet)
     return;
   _gestartet = true;
+  self.controllerUserInteractionEnabled = NO;
   const Einstellungen einst = Einstellungen::Laden();
 
   CAMetalLayer* layer = (CAMetalLayer*)self.view.layer;
@@ -464,6 +484,8 @@ static NSString* SpielName()
   Config::SetBase(Config::GFX_ASPECT_RATIO,
                   einst.seiten == 1 ? AspectMode::ForceWide : einst.seiten == 2 ? AspectMode::ForceStandard : AspectMode::Auto);
   Config::SetBase(Config::GFX_SHOW_FPS, einst.fps);
+  // gespeicherte Shader vor Spielbeginn laden (weniger Ruckler); Ubershader sind dem Apple TV zu schwer
+  Config::SetBase(Config::GFX_WAIT_FOR_SHADERS_BEFORE_STARTING, true);
   [UIApplication sharedApplication].idleTimerDisabled = YES;
   UICommon::InitControllers(wsi);
 
@@ -490,27 +512,78 @@ static NSString* SpielName()
       Core::QueueHostJob([pfad](Core::System& system) { State::LoadAs(system, pfad); });
     });
   }
-  // Tempo-Protokoll alle 5 s: emulierte Zeit pro Wandzeit, Anteil übersprungen
-  [NSTimer scheduledTimerWithTimeInterval:5.0
-                                  repeats:YES
-                                    block:^(NSTimer*) {
-                                      auto& system = Core::System::GetInstance();
-                                      if (Core::GetState(system) != Core::State::Running)
-                                        return;
-                                      static double l_emu = -1, l_wall = 0, l_idle = 0;
-                                      const double tps = system.GetSystemTimers().GetTicksPerSecond();
-                                      const double emu = system.GetCoreTiming().GetTicks() / tps;
-                                      const double idle = system.GetCoreTiming().GetIdleTicks() / tps;
-                                      const double wall = std::chrono::duration<double>(
-                                          std::chrono::steady_clock::now().time_since_epoch()).count();
-                                      if (l_emu >= 0 && emu > l_emu)
-                                      {
-                                        NSLog(@"WiiRecomp-Tempo: %.0f %% Echtzeit, übersprungen %.0f %%",
-                                              100.0 * (emu - l_emu) / (wall - l_wall),
-                                              100.0 * (idle - l_idle) / (emu - l_emu));
-                                      }
-                                      l_emu = emu; l_wall = wall; l_idle = idle;
-                                    }];
+  // Leistungsanzeige: Tempo (emulierte Zeit pro Wandzeit) und Auslastung der Emulations-Threads
+  if (einst.leistung)
+  {
+    _leistung = [[UILabel alloc] initWithFrame:CGRectMake(60, 40, 1100, 190)];
+    _leistung.numberOfLines = 4;
+    _leistung.font = [UIFont monospacedDigitSystemFontOfSize:28 weight:UIFontWeightSemibold];
+    _leistung.textColor = UIColor.whiteColor;
+    _leistung.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55];
+    [self.view addSubview:_leistung];
+    UILabel* anzeige = _leistung;
+    [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer*) {
+      auto& system = Core::System::GetInstance();
+      if (Core::GetState(system) != Core::State::Running)
+        return;
+      static double l_emu = -1, l_wall = 0, l_idle = 0;
+      static std::map<std::string, double> l_zeit;
+      static u64 l_aot = 0, l_runs = 0, l_warten = 0, l_warten_n = 0, l_vertex = 0;
+      const double tps = system.GetSystemTimers().GetTicksPerSecond();
+      const double emu = system.GetCoreTiming().GetTicks() / tps;
+      const double idle = system.GetCoreTiming().GetIdleTicks() / tps;
+      const double wall =
+          std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+      // Rechenzeit je Thread (Name wie in Dolphin: „CPU thread“, „Video thread“)
+      std::map<std::string, double> zeit;
+      thread_act_array_t liste;
+      mach_msg_type_number_t n = 0;
+      if (task_threads(mach_task_self(), &liste, &n) == KERN_SUCCESS)
+      {
+        for (mach_msg_type_number_t i = 0; i < n; ++i)
+        {
+          char name[64] = {};
+          if (pthread_t pt = pthread_from_mach_thread_np(liste[i]))
+            pthread_getname_np(pt, name, sizeof(name));
+          thread_basic_info_data_t info;
+          mach_msg_type_number_t cnt = THREAD_BASIC_INFO_COUNT;
+          if (thread_info(liste[i], THREAD_BASIC_INFO, (thread_info_t)&info, &cnt) == KERN_SUCCESS)
+            zeit[name] += info.user_time.seconds + info.user_time.microseconds / 1e6 +
+                          info.system_time.seconds + info.system_time.microseconds / 1e6;
+          mach_port_deallocate(mach_task_self(), liste[i]);
+        }
+        vm_deallocate(mach_task_self(), (vm_address_t)liste, n * sizeof(thread_t));
+      }
+      if (l_emu >= 0 && emu > l_emu && wall > l_wall)
+      {
+        auto last = [&](const char* name) {
+          return 100.0 * (zeit[name] - l_zeit[name]) / (wall - l_wall);
+        };
+        const auto st = WiiRecomp::Statistik();
+        const u64 runs = WiiRecomp::g_runs - l_runs, aot = WiiRecomp::g_aot_runs - l_aot;
+        NSString* aot_zeile = st.aktiv ?
+            [NSString stringWithFormat:@" AOT-Blöcke %llu von %llu   AOT-Einstiege %.0f %%",
+                                       (unsigned long long)st.bloecke_aot,
+                                       (unsigned long long)(st.bloecke_aot + st.bloecke_ohne),
+                                       runs ? 100.0 * aot / runs : 0.0] :
+            @" AOT aus";
+        const double sek = wall - l_wall;
+        NSString* grafik_zeile = [NSString
+            stringWithFormat:@" Warten auf Grafikchip %.0f ms/s (%.0f×)   Vertex-Laden %.0f ms/s",
+                             (WiiRecompZaehler::gpu_warten_ns - l_warten) / 1e6 / sek,
+                             (WiiRecompZaehler::gpu_warten_anzahl - l_warten_n) / sek,
+                             (WiiRecompZaehler::vertex_ns - l_vertex) / 1e6 / sek];
+        anzeige.text = [NSString stringWithFormat:@" Tempo %.0f %%   übersprungen %.0f %%\n CPU-Thread %.0f %%   Grafik-Thread %.0f %%\n%@\n%@",
+                                                  100.0 * (emu - l_emu) / (wall - l_wall),
+                                                  100.0 * (idle - l_idle) / (emu - l_emu),
+                                                  last("CPU thread"), last("Video thread"), aot_zeile, grafik_zeile];
+      }
+      l_emu = emu; l_wall = wall; l_idle = idle; l_zeit = zeit;
+      l_aot = WiiRecomp::g_aot_runs; l_runs = WiiRecomp::g_runs;
+      l_warten = WiiRecompZaehler::gpu_warten_ns; l_warten_n = WiiRecompZaehler::gpu_warten_anzahl;
+      l_vertex = WiiRecompZaehler::vertex_ns;
+    }];
+  }
 
   _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
   [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];

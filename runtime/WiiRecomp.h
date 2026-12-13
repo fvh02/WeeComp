@@ -104,6 +104,14 @@ const Block* FindBlock(u32 address);  // nullptr, wenn AOT aus oder Block unbeka
 void NoteMiss(u32 address);
 void NoteHit(u32 address);
 void PrintStats();
+// Zähler für die Leistungsanzeige: Blöcke aus AOT/ohne beim Übersetzen, Einstiege zur Laufzeit
+extern u64 g_aot_runs, g_runs;
+struct AotStatistik
+{
+  bool aktiv;
+  u64 bloecke_aot, bloecke_ohne;
+};
+AotStatistik Statistik();
 
 // Prüfmodus (WIIRECOMP_PRUEFEN=1): Blöcke gegen ihre Interpreter-Fassung vergleichen
 struct StoreLogEntry

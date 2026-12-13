@@ -44,6 +44,9 @@ for a in link:
     argumente.append(a.replace(SDK, "{SDK}"))
 # WeeComp ruft den Linker als „clang“ auf (nicht clang++): C++-Laufzeit ausdrücklich dazunehmen
 argumente.append("-lc++")
+# privater LTO-Bausatz: Codegen-Cache, damit ein Neulinken nur geänderte Teile neu optimiert
+if LTO:
+    argumente.append("-Wl,-cache_path_lto,/arbeit/lto-lauf/lto-cache")
 
 # Header für den erzeugten Code (Wurzeln wie im Compiler-Aufruf, Symlinks nicht auflösen)
 wurzeln = [D / "Source/Core", D / "Externals/fmt/fmt/include"]

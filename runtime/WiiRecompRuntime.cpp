@@ -123,6 +123,13 @@ void NoteMiss(u32 address)
     PrintStats();
 }
 
+u64 g_aot_runs = 0, g_runs = 0;
+
+AotStatistik Statistik()
+{
+  return {s_enabled, s_hits, s_misses};
+}
+
 void PrintStats()
 {
   std::fprintf(stderr, "WiiRecomp: übersetzt %llu Blöcke aus AOT, %llu ohne (%zu Adressen)\n",

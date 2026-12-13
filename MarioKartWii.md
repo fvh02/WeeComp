@@ -14,9 +14,9 @@
 | Creating a licence | 🟡 Working with bugs (slowed down) |
 | Selecting a licence | 🟡 Working with bugs (slowed down) |
 | Main menu | 🟡 Working with bugs (slowed down) |
-| Singleplayer race type | 🟡 Working with bugs (slowed down) |
-| Grand Prix | 🟡 Working with bugs (slowed down) |
-| In race | 🔴 Not Working (stuttering + crash) |
+| Singleplayer race type screen | 🟡 Working with bugs (slowed down) |
+| Grand Prix screen | 🟡 Working with bugs (slowed down) |
+| In race | 🟡 100% Speed with few slowdowns to 96% |
 | Time Trials | 🟣 Untested |
 | VS Race | 🟣 Untested |
 | Battle | 🟣 Untested |
