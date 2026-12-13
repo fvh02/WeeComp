@@ -4,10 +4,11 @@
 bausatz.py <ausgabe-ordner>   (im Container, Arbeitsordner = Repository)
 Quelle: build/tvos-bausatz (link.txt, gen-cmd.txt, deps.txt aus werkzeuge/bausatz-bauen.sh)
 """
-import json, pathlib, shutil, sys, re
+import json, os, pathlib, shutil, sys, re
 
 R = pathlib.Path(__file__).resolve().parent.parent
-B = R / "build/tvos-bausatz"
+B = R / os.environ.get("WR_B", "build/tvos-bausatz")
+LTO = "lto" in B.name  # privater Bausatz: Profil und LTO bleiben in den Befehlen
 D = R / "extern/dolphin"
 SDK = "/sdk/AppleTVOS.sdk"
 aus = pathlib.Path(sys.argv[1]).resolve()
@@ -31,7 +32,7 @@ for a in link:
     if a == "-o":
         skip = True
         continue
-    if a.startswith("-fprofile-use") or a.startswith("-Wno-profile"):
+    if not LTO and (a.startswith("-fprofile-use") or a.startswith("-Wno-profile")):
         continue
     if a.endswith(".a") or a.endswith(".o"):
         if "gen-stub" in a:
@@ -62,7 +63,7 @@ for zeile in (B / "deps.txt").read_text().split():
 cmd = (B / "gen-cmd.txt").read_text().split()
 flags = []
 for a in cmd[1:]:
-    if a in ("-o", "-c") or a.startswith("-I") or a.startswith("-fprofile-use") or a.startswith("-Wno-profile") \
+    if a in ("-o", "-c") or a.startswith("-I") or (not LTO and (a.startswith("-fprofile-use") or a.startswith("-Wno-profile"))) \
        or a.startswith("-fdiagnostics-color") or a.startswith("-W") or a == "-fobjc-arc" or a.startswith("--system-header"):
         continue
     if a.endswith(".o") or a.endswith(".cpp"):

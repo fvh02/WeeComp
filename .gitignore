@@ -8,3 +8,5 @@ dist/
 extern/
 gen/aus/
 rsrc_windows_amd64.syso
+bausatz-lto/
+lto-lauf/

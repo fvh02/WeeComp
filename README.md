@@ -5,6 +5,43 @@ Runtime based on [Dolphin](https://dolphin-emu.org).
 
 Not affiliated with Nintendo. No games, keys or firmware included. Use only games you own.
 
+## Kompatibilität
+
+🟢 Working > 🟡 Working with bugs > 🟣 Untested > 🔴 Not Working
+
+| Spiel | Status |
+|---|---|
+| Wii Sports | 🟣 Untested |
+| Mario Kart Wii | [🟡 in game](MarioKartWii.md) |
+| Wii Sports Resort | 🟣 Untested |
+| New Super Mario Bros. Wii | 🟣 Untested |
+| Wii Play | 🟣 Untested |
+| Wii Fit | 🟣 Untested |
+| Wii Fit Plus | 🟣 Untested |
+| Super Smash Bros. Brawl | 🟣 Untested |
+| Super Mario Galaxy | 🟣 Untested |
+| Wii Party | 🟣 Untested |
+| Mario Party 8 | 🟣 Untested |
+| Super Mario Galaxy 2 | 🟣 Untested |
+| Just Dance 3 | 🟣 Untested |
+| Just Dance 2 | 🟣 Untested |
+| Donkey Kong Country Returns | 🟣 Untested |
+| The Legend of Zelda: Twilight Princess | 🟣 Untested |
+| Mario & Sonic at the Olympic Games | 🟣 Untested |
+| Just Dance 4 | 🟣 Untested |
+| Zumba Fitness | 🟣 Untested |
+| Link's Crossbow Training | 🟣 Untested |
+| Wii Play: Motion | 🟣 Untested |
+| Mario & Sonic at the Olympic Winter Games | 🟣 Untested |
+| Kirby's Epic Yarn | 🟣 Untested |
+| Animal Crossing: City Folk | 🟣 Untested |
+| The Legend of Zelda: Skyward Sword | 🟣 Untested |
+| Kirby's Return to Dream Land | 🟣 Untested |
+| Mario Party 9 | 🟣 Untested |
+| Metroid Prime 3: Corruption | 🟣 Untested |
+| Mario Strikers Charged | 🟣 Untested |
+| Super Paper Mario | 🟣 Untested |
+
 If you run into any bugs or crashes feel free to comment and I will try to fix it. 
 
 ![Game list with a finished IPA](docs/games.png)
