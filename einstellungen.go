@@ -20,17 +20,17 @@ type Spiel struct {
 }
 
 type Einstellungen struct {
-	SDK       string           `json:"sdk"`
-	Clang     string           `json:"clang"`
-	Profil    string           `json:"profil"`
-	P12       string           `json:"p12"`
-	P12Pass   string           `json:"p12pass"`
-	Ausgabe   string           `json:"ausgabe"`
-	Jobs      int              `json:"jobs"`
-	Spiele    []Spiel          `json:"spiele"`
-	Steuerung map[string]string `json:"steuerung"` // Spiel-ID → gc | wiimote | seitlich
-	MitSpiel  bool             `json:"mitSpiel"`
-	Schluessel string          `json:"schluessel,omitempty"` // Disc-Schlüssel (hex), nur für ISO/WBFS
+	SDK        string            `json:"sdk"`
+	Clang      string            `json:"clang"`
+	Profil     string            `json:"profil"`
+	P12        string            `json:"p12"`
+	P12Pass    string            `json:"p12pass"`
+	Ausgabe    string            `json:"ausgabe"`
+	Jobs       int               `json:"jobs"`
+	Spiele     []Spiel           `json:"spiele"`
+	Steuerung  map[string]string `json:"steuerung"` // Spiel-ID → gc | wiimote | seitlich
+	MitSpiel   bool              `json:"mitSpiel"`
+	Schluessel string            `json:"schluessel,omitempty"` // Disc-Schlüssel (hex), nur für ISO/WBFS
 }
 
 var (

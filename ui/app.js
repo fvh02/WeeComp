@@ -41,6 +41,8 @@ function bereit() {
   return w.clang && w.rcodesign && w.sdk && w.profil && w.bausatz;
 }
 
+const installation = {};
+
 function zeichnen() {
   if (!zustand) return;
   $("#einrichtung-punkt").hidden = bereit();
@@ -135,11 +137,37 @@ function detail() {
   const teile = [buehne, liste];
   const ipa = (letztes?.fertig && letztes.ipa) || (!laeuft && s.ipa);
   if (ipa) {
+    const ins = installation[s.pfad] || {};
+    const insLaeuft = ins.text && !ins.fertig && !ins.fehler;
     teile.push(el("div", {class: "ergebnis"},
       el("span", {class: "datei", text: ipa.split(/[\\/]/).pop()}),
-      el("button", {class: "zweit", text: "Show in folder", onclick: () => api("zeigen", {pfad: ipa})})));
+      ins.fehler ? el("span", {class: "fehler", text: ins.fehler}) : null,
+      el("button", {class: "zweit", text: "Show in folder", onclick: () => api("zeigen", {pfad: ipa})}),
+      el("button", {class: "zweit", text: insLaeuft ? ins.text : ins.fertig ? "Installed" : "Install on Apple TV",
+        disabled: insLaeuft || laeuft,
+        onclick: () => { installation[s.pfad] = {text: "Connecting"}; detail(); api("installieren", {pfad: s.pfad, ipa}); }})));
   }
+  const tv = zustand.werkzeuge.tv || {};
+  if (tv.koppelt) teile.push(koppelFeld(tv));
   d.replaceChildren(...teile);
+}
+
+// Kopplung direkt beim Installieren: Weg am Fernseher, dann Code
+function koppelFeld(tv) {
+  const f = el("div", {class: "koppeln"});
+  if (tv.koppelt === "suche") {
+    f.append(el("div", {class: "feld-titel", text: "On the Apple TV"}),
+      el("ol", {class: "weg"}, el("li", {text: "Settings"}), el("li", {text: "Remotes and Devices"}), el("li", {text: "Remote App and Devices"})));
+  } else {
+    const code = el("input", {type: "text", inputmode: "numeric", autocomplete: "off", maxlength: "6", "aria-label": "Code on TV"});
+    const senden = () => { api("appletv/code", {code: code.value}); code.value = ""; };
+    code.onkeydown = e => { if (e.key === "Enter") senden(); };
+    f.append(el("div", {class: "feld-titel", text: "Code on TV"}), el("div", {class: "zeile-code"}, code,
+      el("button", {class: "haupt", text: "Pair", onclick: senden})));
+    setTimeout(() => code.focus(), 0);
+  }
+  f.append(el("button", {class: "zweit", text: "Cancel pairing", onclick: () => api("appletv/abbrechen", {})}));
+  return f;
 }
 
 async function bauen(s, st) {
@@ -182,6 +210,13 @@ function einrichtung() {
   const k = $("#schluessel");
   if (document.activeElement !== k) k.placeholder = e.schluessel ? "••••••••••••••••" : "";
   $("#schluessel-loeschen").disabled = !e.schluessel;
+  const tv = w.tv || {};
+  wertSetzen("z-tv", tv.koppelt === "suche" ? "Searching" : tv.koppelt === "code" ? "Code on TV" : (tv.gekoppelt ? [tv.name || "Paired", tv.udid].filter(Boolean).join(" · ") : "Not paired"), tv.gekoppelt || !!tv.koppelt);
+  $("#tv-koppeln").hidden = !!tv.koppelt;
+  $("#tv-abbrechen").hidden = !tv.koppelt;
+  $("#z-tvweg").hidden = tv.koppelt !== "suche";
+  $("#z-tvcode").hidden = tv.koppelt !== "code";
+  $("#tv-udid").hidden = !tv.udid || !!tv.koppelt;
   const p = $("#p12pass");
   if (document.activeElement !== p) p.placeholder = e.p12pass ? "••••••" : "";
 }
@@ -210,6 +245,17 @@ $("#schluessel").onchange = async e => { const r = await api("einstellung", {sch
 $("#schluessel-loeschen").onclick = async () => { await api("einstellung", {schluessel: ""}); laden(); };
 $("#p12pass").onchange = e => { api("einstellung", {p12pass: e.target.value}); e.target.value = ""; laden(); };
 
+$("#tv-koppeln").onclick = async () => { await api("appletv/koppeln", {}); laden(); };
+$("#tv-abbrechen").onclick = () => api("appletv/abbrechen", {});
+$("#tv-code").onclick = () => { api("appletv/code", {code: $("#tvcode").value}); $("#tvcode").value = ""; };
+$("#tvcode").onkeydown = e => { if (e.key === "Enter") $("#tv-code").click(); };
+$("#tv-udid").onclick = async e => {
+  await navigator.clipboard.writeText(zustand.werkzeuge.tv.udid);
+  e.target.textContent = "UDID copied";
+  setTimeout(() => (e.target.textContent = "Copy UDID"), 2000);
+};
+$("#anfrage").onclick = () => api("zertifikat/anfrage", {});
+
 function verbinden() {
   const quelle = new EventSource("/api/ereignisse");
   quelle.onmessage = m => {
@@ -224,7 +270,12 @@ function verbinden() {
       zustand.werkzeuge.laden = {...zustand.werkzeuge.laden, [daten.was]: daten.anteil};
       einrichtung();
     } else if (art === "werkzeuge") {
-      zustand.werkzeuge = daten; zeichnen();
+      const vorher = zustand.werkzeuge.tv?.koppelt;
+      zustand.werkzeuge = daten;
+      if (vorher === "code" && daten.tv?.koppelt === "code" && document.activeElement?.tagName === "INPUT") einrichtung();
+      else zeichnen();
+    } else if (art === "installieren") {
+      installation[daten.pfad] = daten; detail();
     } else if (art === "fehler") {
       melden(daten);
     }
@@ -233,6 +284,17 @@ function verbinden() {
 setTimeout(verbinden, 1500);
 // Startziel über die Adresse: #einrichtung oder #spiel=<ID>
 const ziel = location.hash.slice(1);
+// Links im System-Browser öffnen, nicht im App-Fenster
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[href^='https://']");
+  if (a) { e.preventDefault(); api("oeffnen", {url: a.href}); }
+});
+$("#anleitung-oeffnen").onclick = () => $("#anleitung").showModal();
+if (!localStorage.getItem("anleitung")) {
+  const d = $("#anleitung");
+  d.showModal();
+  d.addEventListener("close", () => localStorage.setItem("anleitung", "1"));
+}
 laden().then(() => {
   if (ziel === "einrichtung") ansicht("einrichtung");
   else if (ziel.startsWith("spiel=")) {

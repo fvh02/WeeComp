@@ -13,6 +13,7 @@ var version = "dev"
 
 func main() {
 	einstLaden()
+	appleLaden()
 	// Befehlszeile: weecomp --bauen <spiel> [gc|wiimote|seitlich|echt]
 	if len(os.Args) >= 3 && os.Args[1] == "--bauen" {
 		os.Exit(befehlszeile(os.Args[2:]))

@@ -398,7 +398,9 @@ func packen(ctx context.Context, a Auftrag, kit *Bausatz, id, name, bin string, 
 	entDatei := filepath.Join(tmp, "ent.plist")
 	os.WriteFile(entDatei, entp, 0o644)
 	args := []string{"sign", "--entitlements-xml-file", entDatei}
-	if a.P12 != "" {
+	if strings.HasSuffix(a.P12, ".pem") { // aus WeeComps Zertifikatsanfrage
+		args = append(args, "--pem-file", a.P12)
+	} else if a.P12 != "" {
 		args = append(args, "--p12-file", a.P12, "--p12-password", a.P12Pass)
 	}
 	args = append(args, app)

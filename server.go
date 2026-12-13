@@ -32,7 +32,7 @@ var uiDateien embed.FS
 
 // Ereignisse an alle offenen Oberflächen (Server-Sent Events)
 type verteiler struct {
-	mu    sync.Mutex
+	mu     sync.Mutex
 	hoerer map[chan []byte]bool
 }
 
@@ -52,11 +52,11 @@ func (v *verteiler) senden(art string, daten any) {
 
 // laufender Auftrag
 var (
-	auftragMu     sync.Mutex
-	auftragStop   context.CancelFunc
-	auftragSpiel  string
-	letzte        []bau.Ereignis
-	ladenLaeuft   = map[string]float64{}
+	auftragMu    sync.Mutex
+	auftragStop  context.CancelFunc
+	auftragSpiel string
+	letzte       []bau.Ereignis
+	ladenLaeuft  = map[string]float64{}
 )
 
 func werkzeugZustand() map[string]any {
@@ -82,6 +82,9 @@ func werkzeugZustand() map[string]any {
 	_, err := bau.BausatzLaden()
 	z["bausatz"] = err == nil
 	z["laden"] = ladenLaeuft
+	for k, v := range appleZustand() {
+		z[k] = v
+	}
 	return z
 }
 
@@ -233,7 +236,7 @@ func serverStarten() (string, error) {
 		case "profil":
 			pfad, err = dialog.File().Title("Provisioning profile").Filter("Profile", "mobileprovision").Load()
 		case "p12":
-			pfad, err = dialog.File().Title("Certificate").Filter("Certificate", "p12", "pfx").Load()
+			pfad, err = dialog.File().Title("Certificate").Filter("Certificate", "cer", "p12", "pfx").Load()
 		case "ausgabe":
 			pfad, err = dialog.Directory().Title("Output folder").Browse()
 		case "clang":
@@ -267,6 +270,15 @@ func serverStarten() (string, error) {
 		case "profil":
 			einst.Profil = pfad
 		case "p12":
+			if strings.EqualFold(filepath.Ext(pfad), ".cer") {
+				p, err := cerZuPem(pfad)
+				if err != nil {
+					einstMu.Unlock()
+					http.Error(w, err.Error(), 400)
+					return
+				}
+				pfad, einst.P12Pass = p, ""
+			}
 			einst.P12 = pfad
 		case "ausgabe":
 			einst.Ausgabe = pfad
@@ -275,6 +287,40 @@ func serverStarten() (string, error) {
 		}
 		einstSpeichern()
 		einstMu.Unlock()
+		w.WriteHeader(204)
+	})
+
+	api("/api/oeffnen", func(w http.ResponseWriter, r *http.Request) {
+		var x struct{ URL string }
+		json.NewDecoder(r.Body).Decode(&x)
+		if !strings.HasPrefix(x.URL, "https://developer.apple.com/") {
+			http.Error(w, "forbidden", 403)
+			return
+		}
+		if runtime.GOOS == "windows" {
+			exec.Command("rundll32", "url.dll,FileProtocolHandler", x.URL).Start()
+		} else {
+			exec.Command("xdg-open", x.URL).Start()
+		}
+		w.WriteHeader(204)
+	})
+
+	api("/api/zertifikat/anfrage", func(w http.ResponseWriter, r *http.Request) {
+		csr, err := zertifikatAnfrage()
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		pfad, err := dialog.File().Title("Certificate request").Filter("Certificate request", "certSigningRequest").SetStartFile("WeeComp.certSigningRequest").Save()
+		if err != nil {
+			w.WriteHeader(204)
+			return
+		}
+		if err := os.WriteFile(pfad, csr, 0o644); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		zeigen(pfad)
 		w.WriteHeader(204)
 	})
 
@@ -334,6 +380,8 @@ func serverStarten() (string, error) {
 		zeigen(x.Pfad)
 		w.WriteHeader(204)
 	})
+
+	appleRouten(api)
 
 	api("/cover/", func(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/cover/"), ".png")

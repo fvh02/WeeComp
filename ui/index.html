@@ -13,6 +13,7 @@
     <button role="tab" data-ansicht="spiele" aria-selected="true">Games</button>
     <button role="tab" data-ansicht="einrichtung" aria-selected="false">Setup<span class="punkt" id="einrichtung-punkt" hidden></span></button>
   </nav>
+  <button class="info" id="anleitung-oeffnen" aria-label="Open guide" title="Open guide">i</button>
 </header>
 
 <main id="spiele" class="ansicht">
@@ -53,6 +54,24 @@
       </div>
     </div>
 
+    <h2>Apple TV</h2>
+    <div class="gruppe">
+      <div class="zeile" id="z-tv">
+        <div class="titel">Apple TV</div><div class="wert"></div>
+        <div class="aktionen"><button class="zweit" id="tv-udid" hidden>Copy UDID</button><button class="zweit" id="tv-koppeln">Pair Apple TV</button><button class="zweit" id="tv-abbrechen" hidden>Cancel pairing</button></div>
+      </div>
+      <div class="zeile" id="z-tvweg" hidden>
+        <div class="titel">On the Apple TV</div>
+        <ol class="wert weg"><li>Settings</li><li>Remotes and Devices</li><li>Remote App and Devices</li></ol>
+        <div class="aktionen"></div>
+      </div>
+      <div class="zeile" id="z-tvcode" hidden>
+        <div class="titel"><label for="tvcode">Code</label></div>
+        <div class="wert"><input type="text" id="tvcode" inputmode="numeric" autocomplete="off" maxlength="6"></div>
+        <div class="aktionen"><button class="zweit" id="tv-code">Pair</button></div>
+      </div>
+    </div>
+
     <h2>Signing</h2>
     <div class="gruppe">
       <div class="zeile" id="z-profil">
@@ -61,7 +80,7 @@
       </div>
       <div class="zeile" id="z-p12">
         <div class="titel">Certificate</div><div class="wert"></div>
-        <div class="aktionen"><button class="zweit" data-waehlen="p12">Choose certificate</button></div>
+        <div class="aktionen"><button class="zweit" id="anfrage">Create certificate request</button><button class="zweit" data-waehlen="p12">Choose certificate</button></div>
       </div>
       <div class="zeile">
         <div class="titel"><label for="p12pass">Password</label></div>
@@ -85,6 +104,25 @@
   </div>
 </main>
 
+<dialog id="anleitung" aria-labelledby="anleitung-titel">
+  <h2 id="anleitung-titel">How WeeComp works</h2>
+  <ol>
+    <li><b>Setup</b>: download LLVM and rcodesign, choose the tvOS SDK</li>
+    <li><b>Signing</b> needs a paid Apple developer account:
+      <ul>
+        <li>Create certificate request, upload it at <a href="https://developer.apple.com/account/resources/certificates/add">Certificates › Apple Development</a>, choose the downloaded certificate</li>
+        <li>Pair Apple TV, Copy UDID, register it at <a href="https://developer.apple.com/account/resources/devices/add">Devices</a></li>
+        <li>Create an App ID ending in .* at <a href="https://developer.apple.com/account/resources/identifiers/add/bundleId">Identifiers</a></li>
+        <li>Create a tvOS App Development profile at <a href="https://developer.apple.com/account/resources/profiles/add">Profiles</a>, choose it as profile</li>
+      </ul>
+    </li>
+    <li><b>Add game</b>: RVZ, WIA, ISO or WBFS from your own disc</li>
+    <li><b>Build IPA</b>: the first build takes 30 minutes or more</li>
+    <li><b>Install on Apple TV</b>: Apple TV and computer in the same network</li>
+    <li>First install: on the Apple TV open Settings › Remotes and Devices › Remote App and Devices, then enter the code shown on the TV</li>
+  </ol>
+  <form method="dialog"><button class="haupt" autofocus>Close guide</button></form>
+</dialog>
 <div class="meldung" id="meldung" role="status" hidden></div>
 <script src="app.js"></script>
 </body>
