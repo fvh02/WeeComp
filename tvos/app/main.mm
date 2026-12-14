@@ -34,6 +34,9 @@
 #include <sys/stat.h>
 
 #include "Core/HW/SI/SI_Device.h"
+#include "Core/IOS/USB/Bluetooth/BTEmu.h"
+#include "Core/IOS/USB/Bluetooth/WiimoteDevice.h"
+#include "Core/WiiUtils.h"
 #include "VideoCommon/VideoConfig.h"
 #include "Core/WiiRecomp/tvos/WiimoteNetz.h"
 #import "Miis.h"
@@ -106,15 +109,11 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
          "Triggers/L-Analog = `Trigger L`\nTriggers/R-Analog = `Trigger R`\n"
          "D-Pad/Up = `Pad Up`\nD-Pad/Down = `Pad Down`\nD-Pad/Left = `Pad Left`\nD-Pad/Right = `Pad Right`\n";
   }
-  // Wiimotes nur für beim Start verbundene Controller (sonst gelten immer vier als verbunden)
-  int anzahl = 0;
-  for (GCController* c in GCController.controllers)
-    anzahl += c.extendedGamepad ? 1 : 0;
-  anzahl = std::clamp(anzahl, 1, 4);
+  // Vier Wiimotes vorbereitet; verbunden sind nur so viele, wie Controller da sind (WiimotesAbgleichen)
   std::ofstream f(cfg + "/WiimoteNew.ini");
   if (steuerung == STEUERUNG_NUNCHUK)
   {
-    for (int i = 1; i <= anzahl; ++i)
+    for (int i = 1; i <= 4; ++i)
       f << "[Wiimote" << i << "]\nSource = 1\nDevice = GCController/" << i - 1 << "/Gamepad\n"
          "Buttons/A = `Button A`\nButtons/B = `Trigger R`\nButtons/1 = `Button X`\n"
          "Buttons/2 = `Button Y`\nButtons/- = `Options`\nButtons/+ = `Menu`\nButtons/Home = `Stick L`\n"
@@ -130,7 +129,7 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
   else if (steuerung == STEUERUNG_SEITLICH)
   {
     // Wiimote quer (z. B. Jump'n'Runs): 2 = springen, 1 = rennen, Steuerkreuz = linker Stick oder Pad
-    for (int i = 1; i <= anzahl; ++i)
+    for (int i = 1; i <= 4; ++i)
       f << "[Wiimote" << i << "]\nSource = 1\nDevice = GCController/" << i - 1
         << "/Gamepad\nOptions/Sideways Wiimote = True\n"
          "Buttons/2 = `Button A`\nButtons/1 = `Button X`\nButtons/A = `Button B`\nButtons/B = `Trigger R`\n"
@@ -149,8 +148,9 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
   }
   else
   {
-    for (int i = steuerung == STEUERUNG_GC ? 1 : anzahl + 1; i <= 4; ++i)
-      f << "[Wiimote" << i << "]\nSource = 0\n";
+    if (steuerung == STEUERUNG_GC)
+      for (int i = 1; i <= 4; ++i)
+        f << "[Wiimote" << i << "]\nSource = 0\n";
   }
   f << "[BalanceBoard]\nSource = 0\n";
 }
@@ -630,6 +630,28 @@ static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
   l_r33 = WiiRecompZaehler::ruckler_33, l_r50 = WiiRecompZaehler::ruckler_50;
 }
 
+// Wiimote n verbunden, solange Controller n da ist – auch für Controller, die erst im Spiel dazukommen
+static void WiimotesAbgleichen()
+{
+  auto& system = Core::System::GetInstance();
+  if (Core::GetState(system) != Core::State::Running || !system.IsWii())
+    return;
+  int anzahl = 0;
+  for (GCController* c in GCController.controllers)
+    anzahl += c.extendedGamepad ? 1 : 0;
+  anzahl = std::clamp(anzahl, 1, 4);  // Wiimote 1 bleibt immer verbunden
+  const Core::CPUThreadGuard guard(system);
+  if (const auto bt = WiiUtils::GetBluetoothEmuDevice())
+  {
+    for (int i = 0; i < 4; ++i)
+    {
+      const auto wm = bt->AccessWiimoteByIndex(i);
+      if (wm && wm->IsConnected() != (i < anzahl))
+        wm->Activate(i < anzahl);
+    }
+  }
+}
+
 @interface SpielController : GCEventViewController
 @end
 
@@ -768,6 +790,17 @@ static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
   {
     NSLog(@"WiiRecomp: Start fehlgeschlagen");
     return;
+  }
+  if (einst.steuerung == STEUERUNG_NUNCHUK || einst.steuerung == STEUERUNG_SEITLICH)
+  {
+    // nach dem Start und bei jedem Verbinden/Trennen eines Controllers (Dolphin übernimmt ihn kurz danach)
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ WiimotesAbgleichen(); });
+    for (NSNotificationName n in @[GCControllerDidConnectNotification, GCControllerDidDisconnectNotification])
+      [NSNotificationCenter.defaultCenter addObserverForName:n object:nil queue:NSOperationQueue.mainQueue
+                                                 usingBlock:^(NSNotification*) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(),
+                       ^{ WiimotesAbgleichen(); });
+      }];
   }
 
   // Testlauf: Documents/start.sav nach dem Start laden
