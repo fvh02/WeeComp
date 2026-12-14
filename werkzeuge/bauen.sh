@@ -24,7 +24,7 @@ PKG_CONFIG_PATH=/tmp/pc CGO_ENABLED=1 go build -trimpath -ldflags "-s -w -X main
 for p in linux windows; do
   rm -rf dist/$p; mkdir -p dist/$p
   cp -r bausatz dist/$p/
-  # LTO-Bausatz und PGO-Profile für die Seeds (profile/ ist nicht im Git, siehe docs/RECOMPILING.md)
+  # LTO-Bausatz und PGO-Profile für die Seeds (profile/ ist nicht im Git, siehe README, PGO profile)
   [ -f bausatz-lto/bausatz.json ] && cp -r bausatz-lto dist/$p/
   [ -d profile ] && mkdir -p dist/$p/profile && cp profile/*.profdata dist/$p/profile/
   cp LICENSE DRITTANBIETER.md dist/$p/
