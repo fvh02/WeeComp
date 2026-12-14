@@ -23,7 +23,7 @@ Games and covers in the screenshots are made up.
 | Step | Mario Kart Wii |
 |---|---|
 | Read game: `main.dol`, `.rel` modules (RVZ, WIA; ISO and WBFS with disc key) | REL load address in `intern/analyse/module.go` |
-| Choose seed, download missing PGO profile | `979bc3ed8005` |
+| Choose seed, download missing PGO profile | `d61dfa7dfaed` |
 | Find code | 1.5 M instructions, 29,163 entry points |
 | Translate to C++ (`weecomp-gen`) | 30,582 functions, 157 files |
 | Compile (Clang, `arm64-apple-tvos`) | |
@@ -46,8 +46,8 @@ Missing LTO kit, Clang ≥ 23 or profile → normal kit.
 
 | Seed | Channel | Games | Result |
 |---|---|---|---|
-| `979bc3ed8005` | official | Mario Kart Wii (RMCP01) | race 99–100 %, drops to 96 % |
-| `ddaf402c21c1` | experimental | all games | untested |
+| `d61dfa7dfaed` | official | Mario Kart Wii (RMCP01) | race 99–100 %, drops to 96 % |
+| `21c704ddbbb8` | experimental | all games | untested |
 
 - Seed = first 12 hex digits of SHA-256 over the JSON in [`seeds/`](seeds) (sorted keys, no whitespace, without `ergebnis`)
 - Channels in [`seeds/index.json`](seeds/index.json): `official`, `experimental`

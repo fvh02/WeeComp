@@ -39,6 +39,12 @@
 #import "Miis.h"
 #include "Core/WiiRecomp/WiiRecomp.h"
 #include "VideoCommon/WiiRecompZaehler.h"
+#include "VideoCommon/FramebufferManager.h"
+#include "VideoCommon/PerformanceMetrics.h"
+#include "VideoCommon/Present.h"
+#include "VideoCommon/Statistics.h"
+#include "Core/ConfigManager.h"
+#include <os/proc.h>
 
 // Beim ersten Start: GameCube-Controller an Port 1 auf das GameController-Gerät legen
 // ---------------------------------------------------------------------------------------------
@@ -49,7 +55,8 @@ static NSString* const BRUECKE_VORGABE = @"wiibruecke.local";
 struct Einstellungen
 {
   NSInteger steuerung, aufloesung, seiten;  // aufloesung: 1..3, seiten: 0 auto, 1 16:9, 2 4:3
-  bool fps, aot, leistung;
+  bool fps, aot;
+  NSInteger leistung;  // 0 aus, 1 kurz, 2 ausführlich
   NSString* bruecke;  // Rechnername der Wiimote-Brücke
 
   static Einstellungen Laden()
@@ -62,7 +69,7 @@ struct Einstellungen
     [d registerDefaults:@{@"steuerung": @(vorgabe), @"aufloesung": @1, @"seiten": @0, @"fps": @NO, @"aot": @YES, @"leistung": @NO,
                           @"bruecke": BRUECKE_VORGABE}];
     return {[d integerForKey:@"steuerung"], [d integerForKey:@"aufloesung"], [d integerForKey:@"seiten"],
-            (bool)[d boolForKey:@"fps"], (bool)[d boolForKey:@"aot"], (bool)[d boolForKey:@"leistung"],
+            (bool)[d boolForKey:@"fps"], (bool)[d boolForKey:@"aot"], [d integerForKey:@"leistung"],
             [d stringForKey:@"bruecke"]};
   }
   void Speichern() const
@@ -73,7 +80,7 @@ struct Einstellungen
     [d setInteger:seiten forKey:@"seiten"];
     [d setBool:fps forKey:@"fps"];
     [d setBool:aot forKey:@"aot"];
-    [d setBool:leistung forKey:@"leistung"];
+    [d setInteger:leistung forKey:@"leistung"];
     [d setObject:bruecke forKey:@"bruecke"];
   }
 };
@@ -238,7 +245,7 @@ NSString* SpielPfad(void)
     break;
   case 23:
     titel = @"Leistung anzeigen";
-    wert = _e.leistung ? @"An" : @"Aus";
+    wert = @[@"Aus", @"Kurz", @"Ausführlich"][std::clamp<NSInteger>(_e.leistung, 0, 2)];
     break;
   case 40:
     titel = @"Miis bearbeiten";
@@ -300,7 +307,7 @@ NSString* SpielPfad(void)
   case 20: _e.aufloesung = _e.aufloesung % 3 + 1; break;
   case 21: _e.seiten = (_e.seiten + 1) % 3; break;
   case 22: _e.fps = !_e.fps; break;
-  case 23: _e.leistung = !_e.leistung; break;
+  case 23: _e.leistung = (_e.leistung + 1) % 3; break;
   case 30: _e.aot = !_e.aot; break;
   }
   _e.Speichern();
@@ -397,6 +404,232 @@ NSString* SpielPfad(void)
 @end
 
 // ---------------------------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------------------------
+// Leistungsanzeige
+
+static NSString* Thermik()
+{
+  switch (NSProcessInfo.processInfo.thermalState)
+  {
+  case NSProcessInfoThermalStateNominal: return @"normal";
+  case NSProcessInfoThermalStateFair: return @"erhöht";
+  case NSProcessInfoThermalStateSerious: return @"hoch (gedrosselt)";
+  case NSProcessInfoThermalStateCritical: return @"kritisch";
+  }
+  return @"?";
+}
+
+static NSString* Controllerzeilen()
+{
+  NSMutableString* t = [NSMutableString string];
+  int n = 0;
+  for (GCController* c in GCController.controllers)
+  {
+    if (!c.extendedGamepad)
+      continue;
+    ++n;
+    NSString* akku = @"";
+    if (@available(tvOS 14.0, *))
+      if (c.battery && c.battery.batteryState != GCDeviceBatteryStateUnknown)
+        akku = [NSString stringWithFormat:@"  Akku %.0f %%%@", c.battery.batteryLevel * 100,
+                                          c.battery.batteryState == GCDeviceBatteryStateCharging ? @" (lädt)" : @""];
+    [t appendFormat:@"\n  %d: %@%@", n, c.vendorName ?: @"Controller", akku];
+  }
+  return n ? t : @"\n  keiner";
+}
+
+static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
+{
+  auto& system = Core::System::GetInstance();
+  if (Core::GetState(system) != Core::State::Running)
+    return;
+  static double l_emu = -1, l_wall = 0, l_idle = 0;
+  static std::map<std::string, double> l_zeit;
+  static u64 l_aot = 0, l_runs = 0, l_warten = 0, l_warten_n = 0, l_vertex = 0, l_shader = 0, l_shader_n = 0,
+             l_pipe = 0, l_pipe_n = 0, l_drawable = 0, l_r33 = 0, l_r50 = 0;
+  const double tps = system.GetSystemTimers().GetTicksPerSecond();
+  const double emu = system.GetCoreTiming().GetTicks() / tps;
+  const double idle = system.GetCoreTiming().GetIdleTicks() / tps;
+  const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+
+  // Rechenzeit je Thread (Namen wie in Dolphin: „CPU thread“, „Video thread“)
+  std::map<std::string, double> zeit;
+  thread_act_array_t liste;
+  mach_msg_type_number_t n = 0;
+  if (task_threads(mach_task_self(), &liste, &n) == KERN_SUCCESS)
+  {
+    for (mach_msg_type_number_t i = 0; i < n; ++i)
+    {
+      char name[64] = {};
+      if (pthread_t pt = pthread_from_mach_thread_np(liste[i]))
+        pthread_getname_np(pt, name, sizeof(name));
+      if (!name[0])
+        snprintf(name, sizeof(name), "%s", liste[i] == pthread_mach_thread_np(pthread_self()) ?
+                                               "Haupt-Thread" : "ohne Namen");
+      thread_basic_info_data_t info;
+      mach_msg_type_number_t cnt = THREAD_BASIC_INFO_COUNT;
+      if (thread_info(liste[i], THREAD_BASIC_INFO, (thread_info_t)&info, &cnt) == KERN_SUCCESS)
+        zeit[name] += info.user_time.seconds + info.user_time.microseconds / 1e6 + info.system_time.seconds +
+                      info.system_time.microseconds / 1e6;
+      mach_port_deallocate(mach_task_self(), liste[i]);
+    }
+    vm_deallocate(mach_task_self(), (vm_address_t)liste, n * sizeof(thread_t));
+  }
+  const u64 bild_max = WiiRecompZaehler::bild_max_ns.exchange(0, std::memory_order_relaxed);
+
+  if (l_emu >= 0 && emu > l_emu && wall > l_wall)
+  {
+    const double sek = wall - l_wall;
+    auto last = [&](const std::string& name) { return 100.0 * (zeit[name] - l_zeit[name]) / sek; };
+    auto msps = [&](u64 jetzt, u64 vorher) { return (jetzt - vorher) / 1e6 / sek; };
+    auto prosek = [&](u64 jetzt, u64 vorher) { return (jetzt - vorher) / sek; };
+    const double tempo = 100.0 * (emu - l_emu) / sek;
+    const double leer = 100.0 * (idle - l_idle) / (emu - l_emu);
+    auto& pm = system.GetPerfMetrics();
+    const auto st = WiiRecomp::Statistik();
+    const u64 runs = WiiRecomp::g_runs - l_runs, aot = WiiRecomp::g_aot_runs - l_aot;
+
+    if (!rechts)
+    {
+      // kurz: wie bisher
+      NSString* aot_zeile = st.aktiv ? [NSString stringWithFormat:@" AOT-Blöcke %llu von %llu   AOT-Einstiege %.0f %%",
+                                                                  (unsigned long long)st.bloecke_aot,
+                                                                  (unsigned long long)(st.bloecke_aot + st.bloecke_ohne),
+                                                                  runs ? 100.0 * aot / runs : 0.0] :
+                                       @" AOT aus";
+      links.text = [NSString
+          stringWithFormat:@" Tempo %.0f %%   übersprungen %.0f %%\n CPU-Thread %.0f %%   Grafik-Thread %.0f %%\n%@\n"
+                           @" Warten auf Grafikchip %.0f ms/s (%.0f×)   Vertex-Laden %.0f ms/s",
+                           tempo, leer, last("CPU thread"), last("Video thread"), aot_zeile,
+                           msps(WiiRecompZaehler::gpu_warten_ns, l_warten),
+                           prosek(WiiRecompZaehler::gpu_warten_anzahl, l_warten_n),
+                           msps(WiiRecompZaehler::vertex_ns, l_vertex)];
+    }
+    else
+    {
+      // Threads nach Last
+      double gesamt = 0;
+      std::vector<std::pair<double, std::string>> last_liste;
+      for (const auto& [name, t] : zeit)
+      {
+        const double p = 100.0 * (t - l_zeit[name]) / sek;
+        gesamt += p;
+        last_liste.push_back({p, name});
+      }
+      std::sort(last_liste.rbegin(), last_liste.rend());
+      NSMutableString* threads = [NSMutableString string];
+      for (size_t i = 0; i < last_liste.size() && i < 8; ++i)
+        if (last_liste[i].first >= 0.5)
+          [threads appendFormat:@"\n  %-22s %5.1f %%", last_liste[i].second.substr(0, 22).c_str(), last_liste[i].first];
+
+      // Speicher
+      task_vm_info_data_t vm;
+      mach_msg_type_number_t vm_n = TASK_VM_INFO_COUNT;
+      double belegt = 0;
+      if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vm, &vm_n) == KERN_SUCCESS)
+        belegt = vm.phys_footprint / 1048576.0;
+      const double frei = os_proc_available_memory() / 1048576.0;
+
+      // Auflösung
+      int efb_b = 0, efb_h = 0, aus_b = 0, aus_h = 0;
+      if (g_framebuffer_manager)
+        efb_b = g_framebuffer_manager->GetEFBWidth(), efb_h = g_framebuffer_manager->GetEFBHeight();
+      if (g_presenter)
+        aus_b = g_presenter->GetBackbufferWidth(), aus_h = g_presenter->GetBackbufferHeight();
+
+      const auto& f = g_stats.last_frame;
+      const double fps = pm.GetFPS(), vps = pm.GetVPS();
+      const double laufzeit = CACurrentMediaTime() - start;
+      NSString* seed = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"WRSeed"] ?: @"–";
+      NSString* bausatz = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"WRBausatz"] ?: @"–";
+
+      links.text = [NSString stringWithFormat:
+          @" SPIEL\n"
+          @"  %@ (%s)\n"
+          @"  Seed %@   Bausatz %@\n"
+          @"  Laufzeit %02d:%02d:%02d\n"
+          @"\n TEMPO\n"
+          @"  Tempo           %6.1f %%\n"
+          @"  Höchsttempo     %6.1f %%   (ohne Begrenzung)\n"
+          @"  Leerlauf        %6.1f %%   (übersprungen)\n"
+          @"  Bilder/s        %6.1f\n"
+          @"  VBlanks/s       %6.1f\n"
+          @"  längstes Bild   %6.1f ms\n"
+          @"  Ruckler >33 ms  %6.0f /s   gesamt %llu\n"
+          @"  Ruckler >50 ms  %6.0f /s   gesamt %llu\n"
+          @"\n CPU (%ld Kerne)\n"
+          @"  Prozess         %6.1f %%   (100 %% = 1 Kern)\n"
+          @"  CPU-Thread      %6.1f %%\n"
+          @"  Grafik-Thread   %6.1f %%%@\n"
+          @"\n VORÜBERSETZTER CODE\n"
+          @"  %@\n"
+          @"  Einstiege/s     %10.0f\n"
+          @"  davon AOT       %6.1f %%\n"
+          @"  Interpreter/s   %10.0f",
+          SpielName(), SConfig::GetInstance().GetGameID().c_str(), seed, bausatz,
+          (int)laufzeit / 3600, (int)laufzeit / 60 % 60, (int)laufzeit % 60,
+          tempo, pm.GetMaxSpeed() * 100, leer, fps, vps, bild_max / 1e6,
+          prosek(WiiRecompZaehler::ruckler_33, l_r33), (unsigned long long)WiiRecompZaehler::ruckler_33.load(),
+          prosek(WiiRecompZaehler::ruckler_50, l_r50), (unsigned long long)WiiRecompZaehler::ruckler_50.load(),
+          (long)NSProcessInfo.processInfo.activeProcessorCount, gesamt, last("CPU thread"), last("Video thread"),
+          threads,
+          st.aktiv ? [NSString stringWithFormat:@"Blöcke %llu von %llu (%.1f %%)", (unsigned long long)st.bloecke_aot,
+                                                (unsigned long long)(st.bloecke_aot + st.bloecke_ohne),
+                                                st.bloecke_aot + st.bloecke_ohne ?
+                                                    100.0 * st.bloecke_aot / (st.bloecke_aot + st.bloecke_ohne) : 0.0] :
+                     @"aus",
+          runs / sek, runs ? 100.0 * aot / runs : 0.0, (runs - aot) / sek];
+
+      rechts.text = [NSString stringWithFormat:
+          @" GRAFIK (letztes Bild)\n"
+          @"  Draw-Calls      %8u\n"
+          @"  Dreiecke        %8u\n"
+          @"  Vertices        %8u\n"
+          @"  Primitive       %8u\n"
+          @"  Shader-Wechsel  %8u\n"
+          @"  Display-Listen  %8u\n"
+          @"  EFB lesen/schr. %5u / %u\n"
+          @"  Datenstrom      %6.1f MB/s   (Vertex %.1f, Index %.1f, Uniform %.1f)\n"
+          @"  Auflösung       %d×%d intern, %d×%d Ausgabe\n"
+          @"\n GRAFIKCHIP UND SHADER\n"
+          @"  Warten auf GPU  %6.0f ms/s   (%.0f×/s)\n"
+          @"  Vertex-Laden    %6.0f ms/s\n"
+          @"  Bild abholen    %6.0f ms/s   (Display)\n"
+          @"  Shader übersetzt %5.0f /s   %5.0f ms/s   gesamt %llu\n"
+          @"  Pipelines       %6.0f /s   %5.0f ms/s   gesamt %llu\n"
+          @"  Shader aktiv    %6u Pixel, %u Vertex\n"
+          @"  Texturen        %6u aktiv, %u hochgeladen\n"
+          @"\n SYSTEM\n"
+          @"  Speicher        %6.0f MB belegt, %.0f MB frei\n"
+          @"  Temperatur      %@%@\n"
+          @"  Display         %ld Hz\n"
+          @"  Controller%@",
+          f.num_draw_calls, f.num_triangles_drawn, f.num_vertices_loaded, f.num_prims, f.num_shader_changes,
+          f.num_dlists_called, f.num_efb_peeks, f.num_efb_pokes,
+          (f.bytes_vertex_streamed + f.bytes_index_streamed + f.bytes_uniform_streamed) * fps / 1048576.0,
+          f.bytes_vertex_streamed * fps / 1048576.0, f.bytes_index_streamed * fps / 1048576.0,
+          f.bytes_uniform_streamed * fps / 1048576.0, efb_b, efb_h, aus_b, aus_h,
+          msps(WiiRecompZaehler::gpu_warten_ns, l_warten), prosek(WiiRecompZaehler::gpu_warten_anzahl, l_warten_n),
+          msps(WiiRecompZaehler::vertex_ns, l_vertex), msps(WiiRecompZaehler::drawable_ns, l_drawable),
+          prosek(WiiRecompZaehler::shader_anzahl, l_shader_n), msps(WiiRecompZaehler::shader_ns, l_shader),
+          (unsigned long long)WiiRecompZaehler::shader_anzahl.load(),
+          prosek(WiiRecompZaehler::pipeline_anzahl, l_pipe_n), msps(WiiRecompZaehler::pipeline_ns, l_pipe),
+          (unsigned long long)WiiRecompZaehler::pipeline_anzahl.load(), g_stats.num_pixel_shaders_alive,
+          g_stats.num_vertex_shaders_alive, g_stats.num_textures_alive, g_stats.num_textures_uploaded, belegt, frei,
+          Thermik(), NSProcessInfo.processInfo.lowPowerModeEnabled ? @", Stromsparen an" : @"",
+          (long)UIScreen.mainScreen.maximumFramesPerSecond, Controllerzeilen()];
+    }
+  }
+  l_emu = emu, l_wall = wall, l_idle = idle, l_zeit = zeit;
+  l_aot = WiiRecomp::g_aot_runs, l_runs = WiiRecomp::g_runs;
+  l_warten = WiiRecompZaehler::gpu_warten_ns, l_warten_n = WiiRecompZaehler::gpu_warten_anzahl;
+  l_vertex = WiiRecompZaehler::vertex_ns, l_drawable = WiiRecompZaehler::drawable_ns;
+  l_shader = WiiRecompZaehler::shader_ns, l_shader_n = WiiRecompZaehler::shader_anzahl;
+  l_pipe = WiiRecompZaehler::pipeline_ns, l_pipe_n = WiiRecompZaehler::pipeline_anzahl;
+  l_r33 = WiiRecompZaehler::ruckler_33, l_r50 = WiiRecompZaehler::ruckler_50;
+}
+
 @interface SpielController : GCEventViewController
 @end
 
@@ -549,76 +782,28 @@ NSString* SpielPfad(void)
       Core::QueueHostJob([pfad](Core::System& system) { State::LoadAs(system, pfad); });
     });
   }
-  // Leistungsanzeige: Tempo (emulierte Zeit pro Wandzeit) und Auslastung der Emulations-Threads
+  // Leistungsanzeige: kurz (4 Zeilen) oder ausführlich (zwei Spalten mit allen Messwerten), jede Sekunde neu
   if (einst.leistung)
   {
-    _leistung = [[UILabel alloc] initWithFrame:CGRectMake(60, 40, 1100, 190)];
-    _leistung.numberOfLines = 4;
-    _leistung.font = [UIFont monospacedDigitSystemFontOfSize:28 weight:UIFontWeightSemibold];
-    _leistung.textColor = UIColor.whiteColor;
-    _leistung.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55];
-    [self.view addSubview:_leistung];
-    UILabel* anzeige = _leistung;
+    const bool voll = einst.leistung >= 2;
+    UIFont* schrift = [UIFont monospacedDigitSystemFontOfSize:voll ? 20 : 28 weight:UIFontWeightSemibold];
+    auto spalte = [&](CGRect r) {
+      UILabel* l = [[UILabel alloc] initWithFrame:r];
+      l.numberOfLines = 0;
+      l.font = schrift;
+      l.textColor = UIColor.whiteColor;
+      l.backgroundColor = [UIColor colorWithWhite:0 alpha:voll ? 0.62 : 0.55];
+      l.layer.cornerRadius = 12;
+      l.clipsToBounds = YES;
+      [self.view addSubview:l];
+      return l;
+    };
+    UILabel* links = spalte(voll ? CGRectMake(40, 30, 900, 1020) : CGRectMake(60, 40, 1100, 190));
+    UILabel* rechts = voll ? spalte(CGRectMake(980, 30, 900, 1020)) : nil;
+    _leistung = links;
+    const double start = CACurrentMediaTime();
     [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer*) {
-      auto& system = Core::System::GetInstance();
-      if (Core::GetState(system) != Core::State::Running)
-        return;
-      static double l_emu = -1, l_wall = 0, l_idle = 0;
-      static std::map<std::string, double> l_zeit;
-      static u64 l_aot = 0, l_runs = 0, l_warten = 0, l_warten_n = 0, l_vertex = 0;
-      const double tps = system.GetSystemTimers().GetTicksPerSecond();
-      const double emu = system.GetCoreTiming().GetTicks() / tps;
-      const double idle = system.GetCoreTiming().GetIdleTicks() / tps;
-      const double wall =
-          std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-      // Rechenzeit je Thread (Name wie in Dolphin: „CPU thread“, „Video thread“)
-      std::map<std::string, double> zeit;
-      thread_act_array_t liste;
-      mach_msg_type_number_t n = 0;
-      if (task_threads(mach_task_self(), &liste, &n) == KERN_SUCCESS)
-      {
-        for (mach_msg_type_number_t i = 0; i < n; ++i)
-        {
-          char name[64] = {};
-          if (pthread_t pt = pthread_from_mach_thread_np(liste[i]))
-            pthread_getname_np(pt, name, sizeof(name));
-          thread_basic_info_data_t info;
-          mach_msg_type_number_t cnt = THREAD_BASIC_INFO_COUNT;
-          if (thread_info(liste[i], THREAD_BASIC_INFO, (thread_info_t)&info, &cnt) == KERN_SUCCESS)
-            zeit[name] += info.user_time.seconds + info.user_time.microseconds / 1e6 +
-                          info.system_time.seconds + info.system_time.microseconds / 1e6;
-          mach_port_deallocate(mach_task_self(), liste[i]);
-        }
-        vm_deallocate(mach_task_self(), (vm_address_t)liste, n * sizeof(thread_t));
-      }
-      if (l_emu >= 0 && emu > l_emu && wall > l_wall)
-      {
-        auto last = [&](const char* name) {
-          return 100.0 * (zeit[name] - l_zeit[name]) / (wall - l_wall);
-        };
-        const auto st = WiiRecomp::Statistik();
-        const u64 runs = WiiRecomp::g_runs - l_runs, aot = WiiRecomp::g_aot_runs - l_aot;
-        NSString* aot_zeile = st.aktiv ?
-            [NSString stringWithFormat:@" AOT-Blöcke %llu von %llu   AOT-Einstiege %.0f %%",
-                                       (unsigned long long)st.bloecke_aot,
-                                       (unsigned long long)(st.bloecke_aot + st.bloecke_ohne),
-                                       runs ? 100.0 * aot / runs : 0.0] :
-            @" AOT aus";
-        const double sek = wall - l_wall;
-        NSString* grafik_zeile = [NSString
-            stringWithFormat:@" Warten auf Grafikchip %.0f ms/s (%.0f×)   Vertex-Laden %.0f ms/s",
-                             (WiiRecompZaehler::gpu_warten_ns - l_warten) / 1e6 / sek,
-                             (WiiRecompZaehler::gpu_warten_anzahl - l_warten_n) / sek,
-                             (WiiRecompZaehler::vertex_ns - l_vertex) / 1e6 / sek];
-        anzeige.text = [NSString stringWithFormat:@" Tempo %.0f %%   übersprungen %.0f %%\n CPU-Thread %.0f %%   Grafik-Thread %.0f %%\n%@\n%@",
-                                                  100.0 * (emu - l_emu) / (wall - l_wall),
-                                                  100.0 * (idle - l_idle) / (emu - l_emu),
-                                                  last("CPU thread"), last("Video thread"), aot_zeile, grafik_zeile];
-      }
-      l_emu = emu; l_wall = wall; l_idle = idle; l_zeit = zeit;
-      l_aot = WiiRecomp::g_aot_runs; l_runs = WiiRecomp::g_runs;
-      l_warten = WiiRecompZaehler::gpu_warten_ns; l_warten_n = WiiRecompZaehler::gpu_warten_anzahl;
-      l_vertex = WiiRecompZaehler::vertex_ns;
+      LeistungAktualisieren(links, rechts, start);
     }];
   }
 

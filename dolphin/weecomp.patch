@@ -1028,10 +1028,18 @@ index 9d20d6d..0c5bdb8 100644
  if(WIN32)
    add_subdirectory(D3DCommon)
 diff --git a/Source/Core/VideoBackends/Metal/MTLGfx.mm b/Source/Core/VideoBackends/Metal/MTLGfx.mm
-index 4b744fe..6bb554b 100644
+index 4b744fe..de4ccf0 100644
 --- a/Source/Core/VideoBackends/Metal/MTLGfx.mm
 +++ b/Source/Core/VideoBackends/Metal/MTLGfx.mm
-@@ -21,7 +21,9 @@
+@@ -12,6 +12,7 @@
+ #include "VideoBackends/Metal/MTLVertexFormat.h"
+ #include "VideoBackends/Metal/MTLVertexManager.h"
+ 
++#include "VideoCommon/WiiRecompZaehler.h"
+ #include "VideoCommon/FramebufferManager.h"
+ #include "VideoCommon/Present.h"
+ #include "VideoCommon/VideoBackendBase.h"
+@@ -21,7 +22,9 @@
  Metal::Gfx::Gfx(MRCOwned<CAMetalLayer*> layer) : m_layer(std::move(layer))
  {
    UpdateActiveConfig();
@@ -1041,7 +1049,24 @@ index 4b744fe..6bb554b 100644
  
    SetupSurface();
    g_state_tracker->FlushEncoders();
-@@ -288,8 +290,10 @@ void Metal::Gfx::OnConfigChanged(u32 bits)
+@@ -206,9 +209,13 @@ std::unique_ptr<AbstractShader> Metal::Gfx::CreateShaderFromMSL(ShaderStage stag
+       PanicAlertFmt("{} (written to {})\n", msg, filename);
+     };
+ 
+-    auto lib = MRCTransfer([g_device newLibraryWithSource:[NSString stringWithUTF8String:msl.data()]
+-                                                  options:nil
+-                                                    error:&err]);
++    WiiRecompZaehler::shader_anzahl.fetch_add(1, std::memory_order_relaxed);
++    auto lib = [&] {
++      WiiRecompZaehler::Stoppuhr uhr{WiiRecompZaehler::shader_ns};
++      return MRCTransfer([g_device newLibraryWithSource:[NSString stringWithUTF8String:msl.data()]
++                                                options:nil
++                                                  error:&err]);
++    }();
+     if (err)
+     {
+       DumpBadShader(fmt::format("Failed to compile {}", name));
+@@ -288,8 +295,10 @@ void Metal::Gfx::OnConfigChanged(u32 bits)
  {
    AbstractGfx::OnConfigChanged(bits);
  
@@ -1052,6 +1077,18 @@ index 4b744fe..6bb554b 100644
  
    if (bits & CONFIG_CHANGE_BIT_ANISOTROPY)
    {
+@@ -454,7 +463,10 @@ bool Metal::Gfx::BindBackbuffer(const ClearColor& clear_color)
+   {
+     CheckForSurfaceChange();
+     CheckForSurfaceResize();
+-    m_drawable = MRCRetain([m_layer nextDrawable]);
++    {
++      WiiRecompZaehler::Stoppuhr uhr{WiiRecompZaehler::drawable_ns};
++      m_drawable = MRCRetain([m_layer nextDrawable]);
++    }
+     m_backbuffer->UpdateBackbufferTexture([m_drawable texture]);
+     SetAndClearFramebuffer(m_backbuffer.get(), clear_color);
+     return m_drawable != nullptr;
 diff --git a/Source/Core/VideoBackends/Metal/MTLMain.mm b/Source/Core/VideoBackends/Metal/MTLMain.mm
 index ff8480e..b41da51 100644
 --- a/Source/Core/VideoBackends/Metal/MTLMain.mm
@@ -1069,6 +1106,39 @@ index ff8480e..b41da51 100644
  
  #include <Metal/Metal.h>
  #include <QuartzCore/QuartzCore.h>
+diff --git a/Source/Core/VideoBackends/Metal/MTLObjectCache.mm b/Source/Core/VideoBackends/Metal/MTLObjectCache.mm
+index 7dce7a0..b60e996 100644
+--- a/Source/Core/VideoBackends/Metal/MTLObjectCache.mm
++++ b/Source/Core/VideoBackends/Metal/MTLObjectCache.mm
+@@ -14,6 +14,7 @@
+ #include "VideoBackends/Metal/MTLUtil.h"
+ #include "VideoBackends/Metal/MTLVertexFormat.h"
+ 
++#include "VideoCommon/WiiRecompZaehler.h"
+ #include "VideoCommon/AbstractPipeline.h"
+ #include "VideoCommon/NativeVertexFormat.h"
+ #include "VideoCommon/VertexShaderGen.h"
+@@ -429,11 +430,15 @@ public:
+         [desc setStencilAttachmentPixelFormat:Util::FromAbstract(fs.depth_texture_format)];
+       NSError* err = nullptr;
+       MTLRenderPipelineReflection* reflection = nullptr;
+-      id<MTLRenderPipelineState> pipe =
+-          [g_device newRenderPipelineStateWithDescriptor:desc
+-                                                 options:MTLPipelineOptionArgumentInfo
+-                                              reflection:&reflection
+-                                                   error:&err];
++      WiiRecompZaehler::pipeline_anzahl.fetch_add(1, std::memory_order_relaxed);
++      id<MTLRenderPipelineState> pipe;
++      {
++        WiiRecompZaehler::Stoppuhr uhr{WiiRecompZaehler::pipeline_ns};
++        pipe = [g_device newRenderPipelineStateWithDescriptor:desc
++                                                      options:MTLPipelineOptionArgumentInfo
++                                                   reflection:&reflection
++                                                        error:&err];
++      }
+       if (err)
+       {
+         static int counter;
 diff --git a/Source/Core/VideoBackends/Metal/MTLStateTracker.mm b/Source/Core/VideoBackends/Metal/MTLStateTracker.mm
 index a9fb4e6..fcf0fdc 100644
 --- a/Source/Core/VideoBackends/Metal/MTLStateTracker.mm
@@ -1172,6 +1242,52 @@ index 9298c5b..2bf43b2 100644
    options.platform = spirv_cross::CompilerMSL::Options::iOS;
    // Otherwise SPIRV-Cross will try to compile subgroup ops to quad ops instead
    // (And crash because there's no quad_min or quad_max)
+diff --git a/Source/Core/VideoCommon/PerformanceMetrics.cpp b/Source/Core/VideoCommon/PerformanceMetrics.cpp
+index 7ea96bd..9dc82ff 100644
+--- a/Source/Core/VideoCommon/PerformanceMetrics.cpp
++++ b/Source/Core/VideoCommon/PerformanceMetrics.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoCommon/PerformanceMetrics.h"
++#include "VideoCommon/WiiRecompZaehler.h"
+ 
+ #include <algorithm>
+ 
+@@ -39,6 +40,7 @@ void PerformanceMetrics::Reset()
+ void PerformanceMetrics::CountFrame()
+ {
+   m_fps_counter.Count();
++  WiiRecompZaehler::BildGezaehlt();
+ }
+ 
+ void PerformanceMetrics::CountVBlank()
+diff --git a/Source/Core/VideoCommon/Statistics.cpp b/Source/Core/VideoCommon/Statistics.cpp
+index 4a58c6f..0962a82 100644
+--- a/Source/Core/VideoCommon/Statistics.cpp
++++ b/Source/Core/VideoCommon/Statistics.cpp
+@@ -27,6 +27,7 @@ static bool clear_scissors;
+ 
+ void Statistics::ResetFrame()
+ {
++  last_frame = this_frame;
+   this_frame = {};
+   clear_scissors = true;
+   if (scissors.size() > 1)
+diff --git a/Source/Core/VideoCommon/Statistics.h b/Source/Core/VideoCommon/Statistics.h
+index d1a1607..41e9670 100644
+--- a/Source/Core/VideoCommon/Statistics.h
++++ b/Source/Core/VideoCommon/Statistics.h
+@@ -81,6 +81,9 @@ struct Statistics
+     unsigned int num_token_int = 0;
+   };
+   ThisFrame this_frame;
++  // WiiRecomp: Werte des letzten vollständigen Bilds für die Leistungsanzeige (Kopie vor dem Zurücksetzen)
++  ThisFrame last_frame;
++
+   void ResetFrame();
+   void SwapDL();
+   void AddScissorRect();
 diff --git a/Source/Core/VideoCommon/VertexLoaderBase.cpp b/Source/Core/VideoCommon/VertexLoaderBase.cpp
 index 98eb651..c8b9bc2 100644
 --- a/Source/Core/VideoCommon/VertexLoaderBase.cpp
@@ -1199,10 +1315,10 @@ index 98eb651..c8b9bc2 100644
    {
      return std::make_unique<VertexLoader>(vtx_desc, vtx_attr);
 diff --git a/Source/Core/VideoCommon/VertexLoaderManager.cpp b/Source/Core/VideoCommon/VertexLoaderManager.cpp
-index 809b69a..85e3b45 100644
+index 809b69a..f2c882a 100644
 --- a/Source/Core/VideoCommon/VertexLoaderManager.cpp
 +++ b/Source/Core/VideoCommon/VertexLoaderManager.cpp
-@@ -32,6 +32,12 @@
+@@ -32,6 +32,34 @@
  #include "VideoCommon/VertexShaderManager.h"
  #include "VideoCommon/VideoConfig.h"
  #include "VideoCommon/XFMemory.h"
@@ -1211,11 +1327,33 @@ index 809b69a..85e3b45 100644
 +namespace WiiRecompZaehler
 +{
 +std::atomic<u64> gpu_warten_ns{0}, gpu_warten_anzahl{0}, vertex_ns{0};
++std::atomic<u64> shader_ns{0}, shader_anzahl{0}, pipeline_ns{0}, pipeline_anzahl{0}, drawable_ns{0};
++std::atomic<u64> bilder{0}, bild_max_ns{0}, ruckler_33{0}, ruckler_50{0};
++
++void BildGezaehlt()
++{
++  static std::chrono::steady_clock::time_point letztes;
++  const auto jetzt = std::chrono::steady_clock::now();
++  if (letztes.time_since_epoch().count() != 0)
++  {
++    const u64 dt = std::chrono::duration_cast<std::chrono::nanoseconds>(jetzt - letztes).count();
++    u64 alt = bild_max_ns.load(std::memory_order_relaxed);
++    while (dt > alt && !bild_max_ns.compare_exchange_weak(alt, dt, std::memory_order_relaxed))
++    {
++    }
++    if (dt > 33'000'000)
++      ruckler_33.fetch_add(1, std::memory_order_relaxed);
++    if (dt > 50'000'000)
++      ruckler_50.fetch_add(1, std::memory_order_relaxed);
++  }
++  letztes = jetzt;
++  bilder.fetch_add(1, std::memory_order_relaxed);
++}
 +}
  
  namespace VertexLoaderManager
  {
-@@ -452,6 +458,7 @@ int RunVertices(int vtx_attr_group, OpcodeDecoder::Primitive primitive, int coun
+@@ -452,6 +480,7 @@ int RunVertices(int vtx_attr_group, OpcodeDecoder::Primitive primitive, int coun
        DataReader dst = g_vertex_manager->PrepareForAdditionalData(primitive, run, stride,
                                                                    cullall || can_cpu_cull);
  
@@ -1225,10 +1363,10 @@ index 809b69a..85e3b45 100644
  
 diff --git a/Source/Core/VideoCommon/WiiRecompZaehler.h b/Source/Core/VideoCommon/WiiRecompZaehler.h
 new file mode 100644
-index 0000000..75e2f5a
+index 0000000..d3dff2e
 --- /dev/null
 +++ b/Source/Core/VideoCommon/WiiRecompZaehler.h
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,32 @@
 +// WiiRecomp: Zeitmesser für die Leistungsanzeige der tvOS-App (Grafik-Thread)
 +#pragma once
 +
@@ -1241,6 +1379,11 @@ index 0000000..75e2f5a
 +{
 +// definiert in VertexLoaderManager.cpp (eine Stelle, sonst entstehen bei LTO mehrere Kopien)
 +extern std::atomic<u64> gpu_warten_ns, gpu_warten_anzahl, vertex_ns;
++// Shader übersetzen (MSL → Bibliothek), Pipelines anlegen, auf das nächste Bild des Displays warten
++extern std::atomic<u64> shader_ns, shader_anzahl, pipeline_ns, pipeline_anzahl, drawable_ns;
++// Bildzeiten: Anzahl, längster Abstand (ns, wird von der Anzeige zurückgesetzt), Bilder über 33 ms / 50 ms
++extern std::atomic<u64> bilder, bild_max_ns, ruckler_33, ruckler_50;
++void BildGezaehlt();
 +
 +// misst die Lebensdauer und addiert sie auf den Zähler
 +struct Stoppuhr
