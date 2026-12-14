@@ -20,25 +20,22 @@ Games and covers in the screenshots are made up.
 
 ## Recompiling
 
-| Step | Mario Kart Wii |
-|---|---|
-| Read game: `main.dol`, `.rel` modules (RVZ, WIA; ISO and WBFS with disc key) | REL load address in `intern/analyse/module.go` |
-| Choose seed, download missing PGO profile | `d61dfa7dfaed` |
-| Find code | 1.5 M instructions, 29,163 entry points |
-| Translate to C++ (`weecomp-gen`) | 30,582 functions, 157 files |
-| Compile (Clang, `arm64-apple-tvos`) | |
-| Link with the kit | LTO kit + PGO |
-| Icon from GameTDB, sign, package `<game>.ipa` + `<game>.md` | |
-| Install on the Apple TV over Wi-Fi (optional) | |
+1. Read game: `main.dol`, `.rel` modules (RVZ, WIA; ISO and WBFS with disc key)
+2. Choose seed, download missing PGO profile
+3. Find code (static analysis, REL load addresses in `intern/analyse/module.go`)
+4. Translate to C++ (`weecomp-gen`)
+5. Compile (Clang, `arm64-apple-tvos`)
+6. Link with the kit
+7. Icon from GameTDB, sign, package `<game>.ipa` + status page `<game>.md` (see [games/](games))
 
 Code not found ahead of time runs in Dolphin's CachedInterpreter.
 
 ### Kits
 
-| Kit | Contents | Clang | Link | Mario Kart race |
-|---|---|---|---|---|
-| `bausatz/` | machine code | ≥ 17 | ~1 min | 50–60 % |
-| `bausatz-lto/` | LLVM bitcode, ThinLTO + PGO | ≥ 23 | ~25 min, ~10 GB RAM | 99–100 % |
+| Kit | Contents | Clang | Link |
+|---|---|---|---|
+| [`bausatz/`](bausatz/) | machine code | ≥ 17 | ~1 min |
+| `bausatz-lto/` | LLVM bitcode, ThinLTO + PGO | ≥ 23 | ~25 min, ~10 GB RAM |
 
 Missing LTO kit, Clang ≥ 23 or profile → normal kit.
 
@@ -46,8 +43,8 @@ Missing LTO kit, Clang ≥ 23 or profile → normal kit.
 
 | Seed | Channel | Games | Result |
 |---|---|---|---|
-| `d61dfa7dfaed` | official | Mario Kart Wii (RMCP01) | race 99–100 %, drops to 96 % |
-| `21c704ddbbb8` | experimental | all games | untested |
+| [`d61dfa7dfaed`](seeds/d61dfa7dfaed.json) | official | [Mario Kart Wii](games/MarioKartWii.md) (RMCP01) | race 99–100 %, drops to 96 % |
+| [`21c704ddbbb8`](seeds/21c704ddbbb8.json) | experimental | all games | untested |
 
 - Seed = first 12 hex digits of SHA-256 over the JSON in [`seeds/`](seeds) (sorted keys, no whitespace, without `ergebnis`)
 - Channels in [`seeds/index.json`](seeds/index.json): `official`, `experimental`
@@ -58,7 +55,7 @@ Missing LTO kit, Clang ≥ 23 or profile → normal kit.
 - `weecomp --bauen game.rvz [gc|wiimote|seitlich] [--seed <seed>]`
 - `weecomp --seed-speichern seed.json` → `seeds/<seed>.json`, then add it to `index.json`
 
-### App settings (Mario Kart Wii seed)
+### App settings
 
 - CachedInterpreter + AOT, dual core, Metal, fastmem off
 - Cached shaders loaded before start, no asynchronous ubershaders
@@ -68,14 +65,18 @@ Missing LTO kit, Clang ≥ 23 or profile → normal kit.
 ### PGO profile
 
 1. Dolphin for Linux with `-fprofile-generate` and the translated game code
-2. Play the scenes to optimise (Mario Kart: save state on the starting grid, random driver, 90 s, unlimited speed)
+2. Play the scenes to optimise (save state + scripted input, unlimited speed)
 3. `llvm-profdata merge -o game.profdata *.profraw`
 4. `LTO=1 werkzeuge/bausatz-bauen.sh <AppleTVOS.sdk> game.profdata`
 5. `profile/<name>-<sha256[:12]>.profdata` + seed
 
-- Menus in the profile made the menus slower on the Apple TV: race only
 - Save states are not published
 - One kit = one profile
+
+## Install on the Apple TV
+
+1. Setup → Apple TV → Pair Apple TV, enter the code shown on the TV
+2. Game → Install on Apple TV
 
 ## Apple TV app
 
@@ -119,21 +120,24 @@ Output: `dist/`. PGO profiles: `profile/` (see [PGO profile](#pgo-profile)).
 
 | Folder | Contents |
 |---|---|
-| `seeds` | Seeds, index |
-| `spiele` | Status pages |
-| `intern/disc` | Disc reader |
-| `intern/analyse` | Code discovery, REL relocation |
-| `intern/bau` | Compile, link, package, sign |
-| `intern/seed` | Seeds |
-| `intern/statusseite` | Status pages |
-| `intern/appletv` | Pairing, install |
-| `intern/symbol`, `intern/car` | Icon, Assets.car |
-| `generator` | PowerPC → C++ |
-| `runtime` | Runtime |
-| `tvos` | tvOS app |
-| `dolphin` | Dolphin base commit, patch |
-| `ui` | Desktop UI |
+| [`seeds`](seeds) | Seeds, index |
+| [`games`](games) | Status page per game |
+| [`intern/disc`](intern/disc) | Disc reader |
+| [`intern/analyse`](intern/analyse) | Code discovery, REL relocation |
+| [`intern/bau`](intern/bau) | Compile, link, package, sign |
+| [`intern/seed`](intern/seed) | Seeds |
+| [`intern/statusseite`](intern/statusseite) | Status pages |
+| [`intern/appletv`](intern/appletv) | Pairing, install |
+| [`intern/symbol`](intern/symbol), [`intern/car`](intern/car) | Icon, Assets.car |
+| [`generator`](generator) | PowerPC → C++ |
+| [`runtime`](runtime) | Runtime |
+| [`tvos`](tvos) | tvOS app |
+| [`dolphin`](dolphin) | Dolphin base commit, patch |
+| [`ui`](ui) | Desktop UI |
+| [`werkzeuge`](werkzeuge) | Build scripts, kit, Wii Remote bridge, test tools |
+| [`docker`](docker) | Build container |
+| [`docs`](docs) | Screenshots |
 
 ## License
 
-GPL-3.0-or-later, see `LICENSE`. Third-party components: `DRITTANBIETER.md`.
+GPL-3.0-or-later, see [LICENSE](LICENSE). Third-party components: [THIRD_PARTY.md](THIRD_PARTY.md).

@@ -1,45 +1,49 @@
-# Drittanbieter
+# Third-party components
 
-WeeComp steht unter der GNU General Public License Version 3 oder später (siehe `LICENSE`).
-Es enthält bzw. nutzt folgende Fremdkomponenten:
+[← Back](README.md)
 
-| Komponente | Lizenz | Verwendung |
+WeeComp is licensed under the GNU General Public License version 3 or later ([LICENSE](LICENSE)).
+It contains or uses:
+
+| Component | License | Used for |
 |---|---|---|
-| Dolphin (dolphin-emu.org) | GPL-2.0-or-later (teils weitere, siehe Dolphin `COPYING`/`LICENSES`) | Laufzeit der tvOS-App, Teile des Generators, `Sys`-Daten im Bausatz |
-| Varela Round | SIL Open Font License 1.1 | Schrift für Symbol und Oberfläche |
-| github.com/jchv/go-webview2 | MIT | Fenster unter Windows |
-| github.com/jchv/go-winloader | ISC | Fenster unter Windows |
-| github.com/TheTitanrain/w32 | BSD-3-Clause | Fenster unter Windows |
-| github.com/webview/webview_go | MIT | Fenster unter Linux |
-| github.com/sqweek/dialog | ISC | Dateidialoge |
+| Dolphin (dolphin-emu.org) | GPL-2.0-or-later (parts under other licenses, see Dolphin `COPYING`/`LICENSES`) | tvOS app runtime, parts of the generator, `Sys` data in the kits |
+| Varela Round | SIL Open Font License 1.1 | font for icon and UI |
+| github.com/jchv/go-webview2 | MIT | window on Windows |
+| github.com/jchv/go-winloader | ISC | window on Windows |
+| github.com/TheTitanrain/w32 | BSD-3-Clause | window on Windows |
+| github.com/webview/webview_go | MIT | window on Linux |
+| github.com/sqweek/dialog | ISC | file dialogs |
 | github.com/klauspost/compress | BSD-3-Clause | Zstandard |
 | github.com/ulikunitz/xz | BSD-3-Clause | LZMA/XZ |
 | howett.net/plist | BSD-2-Clause / BSD-3-Clause | Property Lists |
-| golang.org/x/image, x/sys, x/text | BSD-3-Clause | Bilder, Schrift, Systemaufrufe |
-| github.com/danielpaulus/go-ios | MIT | Apple TV: Tunnel, Dienste, Installation |
-| gvisor.dev/gvisor | Apache-2.0 | Apple TV: Netzwerkstapel im Tunnel |
-| github.com/quic-go/quic-go | MIT | über go-ios |
-| github.com/grandcat/zeroconf | MIT | Apple TV im Netzwerk finden |
-| github.com/miekg/dns | BSD-3-Clause | über zeroconf |
-| github.com/cenkalti/backoff | MIT | über zeroconf |
-| github.com/tadglines/go-pkgs | Apache-2.0 | SRP beim Koppeln |
-| github.com/Masterminds/semver | MIT | über go-ios |
-| github.com/google/btree | Apache-2.0 | über gvisor |
-| github.com/google/uuid | BSD-3-Clause | über go-ios |
-| github.com/songgao/water | BSD-3-Clause | über go-ios |
-| github.com/vishvananda/netlink | Apache-2.0 | über go-ios (Linux) |
-| github.com/vishvananda/netns | Apache-2.0 | über go-ios (Linux) |
-| golang.zx2c4.com/wintun | MIT | über go-ios (Windows) |
-| go.mozilla.org/pkcs7 | MIT | über go-ios |
-| software.sslmate.com/src/go-pkcs12 | BSD-3-Clause | über go-ios |
-| golang.org/x/crypto, x/net, x/exp, x/time | BSD-3-Clause | Verschlüsselung, Netzwerk |
-| pymobiledevice3 (github.com/doronz88/pymobiledevice3) | GPL-3.0 | Vorlage für das Koppeln mit dem Apple TV (Protokoll nachgebaut) |
+| golang.org/x/image, x/sys, x/text | BSD-3-Clause | images, fonts, system calls |
+| github.com/danielpaulus/go-ios | MIT | Apple TV: tunnel, services, install |
+| gvisor.dev/gvisor | Apache-2.0 | Apple TV: network stack in the tunnel |
+| github.com/quic-go/quic-go | MIT | via go-ios |
+| github.com/grandcat/zeroconf | MIT | find the Apple TV on the network |
+| github.com/miekg/dns | BSD-3-Clause | via zeroconf |
+| github.com/cenkalti/backoff | MIT | via zeroconf |
+| github.com/tadglines/go-pkgs | Apache-2.0 | SRP for pairing |
+| github.com/Masterminds/semver | MIT | via go-ios |
+| github.com/google/btree | Apache-2.0 | via gvisor |
+| github.com/google/uuid | BSD-3-Clause | via go-ios |
+| github.com/songgao/water | BSD-3-Clause | via go-ios |
+| github.com/vishvananda/netlink | Apache-2.0 | via go-ios (Linux) |
+| github.com/vishvananda/netns | Apache-2.0 | via go-ios (Linux) |
+| golang.zx2c4.com/wintun | MIT | via go-ios (Windows) |
+| go.mozilla.org/pkcs7 | MIT | via go-ios |
+| software.sslmate.com/src/go-pkcs12 | BSD-3-Clause | via go-ios |
+| golang.org/x/crypto, x/net, x/exp, x/time | BSD-3-Clause | crypto, networking |
+| pymobiledevice3 (github.com/doronz88/pymobiledevice3) | GPL-3.0 | reference for Apple TV pairing (protocol reimplemented) |
 
-Zur Laufzeit lädt WeeComp auf Wunsch herunter (nicht enthalten):
-LLVM/Clang (Apache-2.0 WITH LLVM-exception), rcodesign / apple-codesign (MPL-2.0),
-Cover-Bilder von GameTDB (Rechte bei den jeweiligen Inhabern, nur zur privaten Verwendung).
+Downloaded by WeeComp on request (not included): LLVM/Clang (Apache-2.0 WITH LLVM-exception), rcodesign / apple-codesign
+(MPL-2.0), cover images from GameTDB (rights belong to their owners, private use only), seed PGO profiles
+(release [`seeds`](https://github.com/fvh02/WeeComp/releases/tag/seeds), same license as WeeComp).
 
-## Lizenztexte
+Not included and not redistributable: the tvOS SDK (part of Xcode).
+
+## License texts
 
 ### github.com/jchv/go-webview2
 

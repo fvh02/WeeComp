@@ -8,7 +8,7 @@
 |---|---|
 | Mii creation | 🔵 Work in Progress |
 | Wii Sports | 🟣 Untested |
-| [Mario Kart Wii](spiele/MarioKartWii.md) | [🟡 Playable (Controller)](spiele/MarioKartWii.md) |
+| [Mario Kart Wii](games/MarioKartWii.md) | [🟡 Playable (Controller)](games/MarioKartWii.md) |
 | Wii Sports Resort | 🟣 Untested |
 | New Super Mario Bros. Wii | 🟣 Untested |
 | Wii Play | 🟣 Untested |
@@ -34,13 +34,13 @@
 | Metroid Prime 3: Corruption | 🟣 Untested |
 | Mario Strikers Charged | 🟣 Untested |
 | Super Paper Mario | 🟣 Untested |
-| [Spectrobes Origins](spiele/SpectrobesOrigins.md) | [🟣 Untested](spiele/SpectrobesOrigins.md) |
-| [Zelda: Twilight Princess](spiele/ZeldaTwilightPrincess.md) | [🟣 Untested](spiele/ZeldaTwilightPrincess.md) |
+| [Spectrobes Origins](games/SpectrobesOrigins.md) | [🟣 Untested](games/SpectrobesOrigins.md) |
+| [Zelda: Twilight Princess](games/ZeldaTwilightPrincess.md) | [🟣 Untested](games/ZeldaTwilightPrincess.md) |
 | Mario Party 9 | 🟣 Untested |
 | Need for Speed Undercover | 🟣 Untested |
 | Zelda: Skyward Sword | 🟣 Untested |
-| [FIFA 14 Legacy Edition](spiele/FIFA14LegacyEdition.md) | [🟣 Untested](spiele/FIFA14LegacyEdition.md) |
-| [Go Vacation](spiele/GoVacation.md) | [🟣 Untested](spiele/GoVacation.md) |
+| [FIFA 14 Legacy Edition](games/FIFA14LegacyEdition.md) | [🟣 Untested](games/FIFA14LegacyEdition.md) |
+| [Go Vacation](games/GoVacation.md) | [🟣 Untested](games/GoVacation.md) |
 | Wii Music | 🟣 Untested |
 | Just Dance | 🟣 Untested |
 | Michael Jackson: The Experience | 🟣 Untested |

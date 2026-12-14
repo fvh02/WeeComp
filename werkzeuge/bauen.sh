@@ -27,7 +27,7 @@ for p in linux windows; do
   # LTO-Bausatz und PGO-Profile für die Seeds (profile/ ist nicht im Git, siehe README, PGO profile)
   [ -f bausatz-lto/bausatz.json ] && cp -r bausatz-lto dist/$p/
   [ -d profile ] && mkdir -p dist/$p/profile && cp profile/*.profdata dist/$p/profile/
-  cp LICENSE DRITTANBIETER.md dist/$p/
+  cp LICENSE THIRD_PARTY.md dist/$p/
 done
 cp aus/linux/weecomp gen/aus/linux/weecomp-gen aus/WeeComp.png werkzeuge/weecomp.desktop werkzeuge/installieren-linux.sh dist/linux/
 cp aus/windows/WeeComp.exe gen/aus/windows/weecomp-gen.exe dist/windows/
