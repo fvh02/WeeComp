@@ -4,7 +4,7 @@
 bausatz.py <ausgabe-ordner>   (im Container, Arbeitsordner = Repository)
 Quelle: build/tvos-bausatz (link.txt, gen-cmd.txt, deps.txt aus werkzeuge/bausatz-bauen.sh)
 """
-import json, os, pathlib, shutil, sys, re
+import hashlib, json, os, pathlib, shutil, sys, re
 
 R = pathlib.Path(__file__).resolve().parent.parent
 B = R / os.environ.get("WR_B", "build/tvos-bausatz")
@@ -44,9 +44,12 @@ for a in link:
     argumente.append(a.replace(SDK, "{SDK}"))
 # WeeComp ruft den Linker als „clang“ auf (nicht clang++): C++-Laufzeit ausdrücklich dazunehmen
 argumente.append("-lc++")
-# privater LTO-Bausatz: Codegen-Cache, damit ein Neulinken nur geänderte Teile neu optimiert
+# LTO-Bausatz: Codegen-Cache, damit ein Neulinken nur geänderte Teile neu optimiert
 if LTO:
-    argumente.append("-Wl,-cache_path_lto,/arbeit/lto-lauf/lto-cache")
+    argumente.append("-Wl,-cache_path_lto,{CACHE}")
+# Profil-Pfad als Platzhalter: WeeComp setzt das Profil aus dem Seed ein
+PGO_PFAD = "/pgo.profdata"
+argumente = [a.replace(PGO_PFAD, "{PROFIL}") for a in argumente]
 
 # Header für den erzeugten Code (Wurzeln wie im Compiler-Aufruf, Symlinks nicht auflösen)
 wurzeln = [D / "Source/Core", D / "Externals/fmt/fmt/include"]
@@ -73,13 +76,23 @@ for a in cmd[1:]:
         continue
     flags.append(a.replace(SDK, "{SDK}").replace('\\"', '"'))
 flags = [f for f in flags if not re.fullmatch(r"-O\d", f) and f != "-w"] + ["-O2", "-w", "-I{KIT}/include"]
+flags = [f.replace(PGO_PFAD, "{PROFIL}") for f in flags]
 
 shutil.copytree(D / "Data/Sys", aus / "Sys",
                 ignore=shutil.ignore_patterns("Themes", "Resources/Flags*", "wiitdb-*.txt"))
 shutil.copy2(R / "runtime/InterpInline.namen", aus / "InterpInline.namen")
 shutil.copy2(R / "tvos/app/Info.plist", aus / "Info.plist")
 shutil.copy2(R / "werkzeuge/vorlage.car", aus / "vorlage.car")
+# Kennung: Hash über Befehle und alle Bibliotheken (ein Seed nennt den Bausatz, mit dem er gebaut wurde)
+h = hashlib.sha256(json.dumps([flags, argumente, eingaben]).encode())
+for f in sorted((aus / "lib").iterdir()):
+    h.update(f.name.encode())
+    with open(f, "rb") as d:
+        for stueck in iter(lambda: d.read(1 << 20), b""):
+            h.update(stueck)
+art = "lto" if LTO else "normal"
 (aus / "bausatz.json").write_text(json.dumps({
-    "version": 1, "compile": flags, "link": argumente, "eingaben": eingaben}, indent=1, ensure_ascii=False))
+    "version": 1, "art": art, "id": f"{art}-{h.hexdigest()[:12]}", "lto": LTO,
+    "compile": flags, "link": argumente, "eingaben": eingaben}, indent=1, ensure_ascii=False))
 groesse = sum(f.stat().st_size for f in aus.rglob("*") if f.is_file())
 print(f"Bausatz: {aus}  {groesse >> 20} MB, {len(eingaben)} Bibliotheken")

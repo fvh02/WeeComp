@@ -24,6 +24,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"weecomp/intern/seed"
+	"weecomp/intern/statusseite"
 
 	"howett.net/plist"
 
@@ -42,7 +44,8 @@ type Auftrag struct {
 	Profil    string // .mobileprovision
 	P12       string
 	P12Pass   string
-	Steuerung string // gc | wiimote | seitlich
+	Steuerung string // gc | wiimote | seitlich; leer = aus dem Seed
+	Seed      string // gewünschter Seed (Hash oder Anfang); leer = empfohlener Seed des Spiels
 	MitSpiel  bool   // Spiel in die IPA packen
 	Jobs      int
 }
@@ -60,14 +63,20 @@ type Ereignis struct {
 var Schritte = []string{"Read game", "Find code", "Translate", "Compile", "Link", "Icon", "Package"}
 
 type Bausatz struct {
+	ID       string   `json:"id"`
+	Art      string   `json:"art"`
 	Compile  []string `json:"compile"`
 	Link     []string `json:"link"`
 	Eingaben []string `json:"eingaben"`
 	Ordner   string   `json:"-"`
+	Profil   string   `json:"-"` // PGO-Profil aus dem Seed ({PROFIL})
+	Cache    string   `json:"-"` // ThinLTO-Cache ({CACHE})
+	Seed     string   `json:"-"` // Hash des verwendeten Seeds
 }
 
-func BausatzLaden() (*Bausatz, error) {
-	o := filepath.Join(ProgrammOrdner(), "bausatz")
+// BausatzLaden: „bausatz“ (normal) oder „bausatz-lto“ neben der Programmdatei
+func BausatzLaden(name string) (*Bausatz, error) {
+	o := filepath.Join(ProgrammOrdner(), name)
 	d, err := os.ReadFile(filepath.Join(o, "bausatz.json"))
 	if err != nil {
 		return nil, errors.New("kit missing")
@@ -81,9 +90,65 @@ func (b *Bausatz) ersetzen(l []string, sdk string) []string {
 	for i, a := range l {
 		a = strings.ReplaceAll(a, "{SDK}", sdk)
 		a = strings.ReplaceAll(a, "{KIT}", b.Ordner)
+		a = strings.ReplaceAll(a, "{PROFIL}", b.Profil)
+		a = strings.ReplaceAll(a, "{CACHE}", b.Cache)
 		out[i] = a
 	}
 	return out
+}
+
+// seedBausatz wählt den Seed und lädt den Bausatz dazu. Fehlt etwas für den LTO-Weg (Bausatz, Clang-Version,
+// Profil), wird mit dem normalen Bausatz gebaut und ein Hinweis zurückgegeben.
+func seedBausatz(ctx context.Context, id string, a *Auftrag) (*Bausatz, *seed.Seed, string, error) {
+	seed.Aktualisieren(ctx, filepath.Join(Datenordner(), "seeds")) // offline: zuletzt geladene oder mitgelieferte
+	h, s, err := seed.Waehlen(id, a.Seed)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if a.Steuerung == "" {
+		a.Steuerung = s.Steuerung
+	}
+	if a.Steuerung == "" {
+		a.Steuerung = "gc"
+	}
+	grund := ""
+	if s.Bausatz.Art == "lto" {
+		kit, err := BausatzLaden("bausatz-lto")
+		switch {
+		case err != nil:
+			grund = "LTO kit missing"
+		case s.ClangMin > 0 && clangHauptversion(a.Clang) < s.ClangMin:
+			grund = fmt.Sprintf("LTO kit needs clang %d or newer", s.ClangMin)
+		case s.Profil != nil:
+			p, err := seed.ProfilPfad(ctx, s.Profil,
+				[]string{filepath.Join(ProgrammOrdner(), "profile"), filepath.Join(Datenordner(), "profile")},
+				filepath.Join(Datenordner(), "profile"))
+			if err != nil {
+				grund = "PGO profile missing (" + err.Error() + ")"
+			}
+			kit.Profil = p
+		}
+		if grund == "" {
+			kit.Cache = filepath.Join(Datenordner(), "lto-cache")
+			kit.Seed = h
+			hinweis := ""
+			if s.Bausatz.ID != "" && kit.ID != s.Bausatz.ID {
+				hinweis = "kit differs from the seed"
+			}
+			return kit, s, hinweis, nil
+		}
+	}
+	kit, err := BausatzLaden("bausatz")
+	if err != nil {
+		return nil, nil, "", err
+	}
+	kit.Seed = h
+	if grund != "" {
+		grund += ", using the normal kit (slower)"
+	} else if s.Bausatz.ID != "" && kit.ID != s.Bausatz.ID {
+		grund = "kit differs from the seed"
+	}
+	return kit, s, grund, nil
 }
 
 // Info: Kopfdaten eines Spiels für die Liste
@@ -140,10 +205,6 @@ func Ausfuehren(ctx context.Context, a Auftrag, melden func(Ereignis)) (ipa stri
 	m := func(s int, anteil float64, f string, x ...any) {
 		melden(Ereignis{Schritt: s, Anteil: anteil, Text: fmt.Sprintf(f, x...)})
 	}
-	kit, err := BausatzLaden()
-	if err != nil {
-		return "", err
-	}
 	if !SDKGueltig(a.SDK) {
 		return "", errors.New("tvOS SDK missing")
 	}
@@ -180,7 +241,9 @@ func Ausfuehren(ctx context.Context, a Auftrag, melden func(Ereignis)) (ipa stri
 		return "", err
 	}
 	rels := map[string][]byte{}
+	var pfade []string // für die Statusseite
 	for _, e := range d.Dateien() {
+		pfade = append(pfade, e.Pfad)
 		if strings.HasSuffix(e.Pfad, ".rel") {
 			if rels[e.Pfad], err = d.Lesen(e); err != nil {
 				d.Schliessen()
@@ -189,7 +252,14 @@ func Ausfuehren(ctx context.Context, a Auftrag, melden func(Ereignis)) (ipa stri
 		}
 	}
 	d.Schliessen()
-	m(0, 1, "%s · %s", id, name)
+	kit, _, hinweis, err := seedBausatz(ctx, id, &a)
+	if err != nil {
+		return "", err
+	}
+	if hinweis != "" {
+		hinweis = " · " + hinweis
+	}
+	m(0, 1, "%s · %s · seed %s%s", id, name, kit.Seed, hinweis)
 
 	arbeit := filepath.Join(Datenordner(), "arbeit", id)
 	os.MkdirAll(arbeit, 0o755)
@@ -227,6 +297,9 @@ func Ausfuehren(ctx context.Context, a Auftrag, melden func(Ereignis)) (ipa stri
 	obj := filepath.Join(arbeit, "obj")
 	os.MkdirAll(obj, 0o755)
 	flags := kit.ersetzen(kit.Compile, a.SDK)
+	// Cache-Schlüssel: Quelle + Befehle + Profil (sonst passen Objekte nach einem Profilwechsel nicht zum Bausatz)
+	befehle := sha256.Sum256([]byte(strings.Join(flags, "\x00") + dateiHash(kit.Profil) + kit.ID))
+	befehlsHash := hex.EncodeToString(befehle[:8])
 	var fertig atomic.Int64
 	var ersterFehler error
 	var fmu sync.Mutex
@@ -239,7 +312,7 @@ func Ausfuehren(ctx context.Context, a Auftrag, melden func(Ereignis)) (ipa stri
 			defer wg.Done()
 			for q := range arbeiten {
 				o := filepath.Join(obj, strings.TrimSuffix(filepath.Base(q), ".cpp")+".o")
-				h := dateiHash(q)
+				h := dateiHash(q) + "-" + befehlsHash
 				if alt, _ := os.ReadFile(o + ".hash"); string(alt) == h {
 					if _, err := os.Stat(o); err == nil {
 						n := fertig.Add(1)
@@ -323,6 +396,8 @@ func Ausfuehren(ctx context.Context, a Auftrag, melden func(Ereignis)) (ipa stri
 	if err != nil {
 		return "", err
 	}
+	// Statusseite neben der IPA (Fehler hier lassen den Bau nicht scheitern)
+	statusseite.Schreiben(strings.TrimSuffix(ipa, ".ipa")+".md", name, id, pfade)
 	melden(Ereignis{Schritt: 6, Anteil: 1, Fertig: true, IPA: ipa, Text: filepath.Base(ipa)})
 	return ipa, nil
 }
@@ -367,6 +442,8 @@ func packen(ctx context.Context, a Auftrag, kit *Bausatz, id, name, bin string, 
 	info["UILaunchScreen"] = map[string]any{}
 	info["UIUserInterfaceStyle"] = "Dark"
 	info["WRSteuerung"] = a.Steuerung
+	info["WRSeed"] = kit.Seed
+	info["WRBausatz"] = kit.ID
 	if bilder != nil {
 		v, err := os.ReadFile(filepath.Join(kit.Ordner, "vorlage.car"))
 		if err == nil {

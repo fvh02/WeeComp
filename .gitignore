@@ -11,3 +11,4 @@ rsrc_windows_amd64.syso
 bausatz-lto/
 lto-lauf/
 __pycache__/
+profile/

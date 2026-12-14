@@ -198,7 +198,7 @@ NSString* SpielPfad(void)
 
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
 {
-  return (NSInteger[]){1, _e.steuerung == STEUERUNG_ECHT ? 2 : 1, 4, 1, 1}[section];
+  return (NSInteger[]){1, _e.steuerung == STEUERUNG_ECHT ? 2 : 1, 4, 2, 1}[section];
 }
 
 - (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section
@@ -247,6 +247,11 @@ NSString* SpielPfad(void)
   case 30:
     titel = @"Vorübersetzten Code verwenden";
     wert = _e.aot ? @"An" : @"Aus";
+    break;
+  case 31:
+    titel = @"Seed";
+    wert = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"WRSeed"] ?: @"–";
+    c.selectionStyle = UITableViewCellSelectionStyleNone;
     break;
   }
   c.textLabel.text = titel;

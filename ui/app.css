@@ -214,3 +214,7 @@ h1 { font-size: 32px; line-height: 40px; margin: 0 0 4px; font-weight: 500; lett
 .info { width: 32px; height: 32px; margin-left: 8px; border-radius: 16px; border: 1px solid var(--linie); background: var(--flaeche); color: var(--leise); font: italic 600 15px/1 Georgia, serif; cursor: pointer; flex: none; }
 .info:hover { color: var(--text); border-color: var(--linie-stark); }
 .leiste .tabs { margin-left: auto; }
+.seed { font: 13px/20px system-ui, sans-serif; height: 40px; max-width: 360px; padding: 0 12px; border-radius: 10px;
+  background: var(--erhoben); border: 1px solid var(--linie-stark); color: var(--text); }
+.feld-titel[for] { display: block; }
+a.zweit { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }

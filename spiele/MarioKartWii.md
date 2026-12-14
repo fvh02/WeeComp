@@ -1,10 +1,10 @@
 # Mario Kart Wii – Status
 
-[← Zurück](README.md)
+[← Back](../Compatibility.md)
 
-🟢 Working > 🟡 Working with bugs > 🟣 Untested > 🔴 Not Working
+🟢 Working > 🟡 Working with bugs > 🔵 Work in Progress > 🟣 Untested > 🔴 Not Working
 
-| Funktion | Status |
+| Feature | Status |
 |---|---|
 | Building IPAs | 🟢 Working |
 | Pushing IPAs to AppleTV | 🟢 Working |
@@ -21,6 +21,13 @@
 | VS Race | 🟣 Untested |
 | Battle | 🟣 Untested |
 | Multiplayer race type | 🟣 Untested |
-| 2 players | 🟣 Untested |
+| 2 players | 🔴 Not Working (picture freezes after both characters are chosen) |
 | 3 players | 🟣 Untested |
 | 4 players | 🟣 Untested |
+| Award ceremony | 🟣 Untested |
+| Mario Kart Channel | 🟣 Untested |
+| Event screens | 🟣 Untested |
+| Online (Wi-Fi) | 🟣 Untested |
+| Options and data | 🟣 Untested |
+| Unlock screens | 🟣 Untested |
+| Saving | 🟣 Untested |

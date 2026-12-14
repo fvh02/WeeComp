@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"weecomp/intern/seed"
 
 	"github.com/sqweek/dialog"
 	"golang.org/x/image/draw"
@@ -79,7 +80,7 @@ func werkzeugZustand() map[string]any {
 		z["profil"] = map[string]any{"name": p.Name, "appid": p.AppID, "team": p.Team, "tvos": p.TVOS, "pfad": e.Profil}
 	}
 	z["p12"] = e.P12
-	_, err := bau.BausatzLaden()
+	_, err := bau.BausatzLaden("bausatz")
 	z["bausatz"] = err == nil
 	z["laden"] = ladenLaeuft
 	for k, v := range appleZustand() {
@@ -89,6 +90,8 @@ func werkzeugZustand() map[string]any {
 }
 
 func serverStarten() (string, error) {
+	// Seeds von GitHub holen (Oberfläche liest sie beim nächsten Laden)
+	go seed.Aktualisieren(context.Background(), filepath.Join(bau.Datenordner(), "seeds"))
 	tok := make([]byte, 16)
 	rand.Read(tok)
 	token := hex.EncodeToString(tok)
@@ -127,7 +130,8 @@ func serverStarten() (string, error) {
 		auftragMu.Unlock()
 		json.NewEncoder(w).Encode(map[string]any{
 			"einstellungen": map[string]any{"ausgabe": e.Ausgabe, "jobs": e.Jobs, "mitSpiel": e.MitSpiel,
-				"steuerung": e.Steuerung, "kerne": runtime.NumCPU(), "p12pass": e.P12Pass != "", "schluessel": e.Schluessel != ""},
+				"steuerung": e.Steuerung, "seeds": e.Seeds, "kerne": runtime.NumCPU(), "p12pass": e.P12Pass != "", "schluessel": e.Schluessel != ""},
+			"seeds":  seedAuswahl(e.Spiele),
 			"spiele": e.Spiele, "werkzeuge": werkzeugZustand(), "auftrag": a, "schritte": bau.Schritte})
 	})
 
@@ -209,6 +213,17 @@ func serverStarten() (string, error) {
 					einstMu.Unlock()
 					http.Error(w, "invalid key", 400)
 					return
+				}
+			case "seeds":
+				if m, ok := v.(map[string]any); ok {
+					for id, s := range m {
+						t, _ := s.(string)
+						if t = strings.ToLower(strings.TrimSpace(t)); t == "" {
+							delete(einst.Seeds, id)
+						} else {
+							einst.Seeds[id] = t
+						}
+					}
 				}
 			case "steuerung":
 				if m, ok := v.(map[string]any); ok {
@@ -425,6 +440,9 @@ func spielHinzufuegen(pfad string) error {
 	einst.Spiele = append(einst.Spiele, Spiel{Pfad: pfad, ID: info.ID, Name: bau.NameAusDatei(pfad, info.Name), Groesse: info.Groesse})
 	if _, ok := einst.Steuerung[info.ID]; !ok {
 		einst.Steuerung[info.ID] = "gc"
+		if _, sd, err := seed.Waehlen(info.ID, ""); err == nil && sd.Steuerung != "" {
+			einst.Steuerung[info.ID] = sd.Steuerung
+		}
 	}
 	einstSpeichern()
 	return nil
@@ -443,8 +461,14 @@ func bauenStarten(pfad, steuerung string) error {
 	if clang == "" {
 		clang = bau.ClangSuchen()
 	}
+	wunsch := ""
+	for _, s := range e.Spiele {
+		if s.Pfad == pfad {
+			wunsch = e.Seeds[s.ID]
+		}
+	}
 	a := bau.Auftrag{Spiel: pfad, Ausgabe: e.Ausgabe, SDK: e.SDK, Clang: clang, Rcodesign: bau.RcodesignSuchen(),
-		Profil: e.Profil, P12: e.P12, P12Pass: e.P12Pass, Steuerung: steuerung, MitSpiel: e.MitSpiel, Jobs: e.Jobs}
+		Profil: e.Profil, P12: e.P12, P12Pass: e.P12Pass, Steuerung: steuerung, Seed: wunsch, MitSpiel: e.MitSpiel, Jobs: e.Jobs}
 	ctx, stop := context.WithCancel(context.Background())
 	auftragStop, auftragSpiel, letzte = stop, pfad, nil
 	go func() {
@@ -496,4 +520,13 @@ func zeigen(pfad string) {
 		}
 		exec.Command("xdg-open", pfad).Start()
 	}
+}
+
+// seedAuswahl: Spiel-ID → wählbare Seeds (official zuerst; der erste ist die Vorgabe)
+func seedAuswahl(spiele []Spiel) map[string][]seed.Eintrag {
+	out := map[string][]seed.Eintrag{}
+	for _, sp := range spiele {
+		out[sp.ID] = seed.Auswahl(sp.ID)
+	}
+	return out
 }

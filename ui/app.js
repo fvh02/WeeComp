@@ -88,6 +88,22 @@ function detail() {
     seg.append(el("button", {"aria-pressed": st === k ? "true" : "false", disabled: laeuft, text: t,
       onclick: async () => { await api("einstellung", {steuerung: {[s.id]: k}}); zustand.einstellungen.steuerung[s.id] = k; detail(); }}));
   }
+  const seedListe = zustand.seeds?.[s.id] || [];
+  const gewaehlt = zustand.einstellungen.seeds?.[s.id] || seedListe[0]?.hash || "";
+  const seedFeld = el("select", {class: "seed", id: "seed", disabled: laeuft || !seedListe.length});
+  for (const [kanal, titel] of [["official", "Official"], ["experimental", "Experimental"]]) {
+    const gruppe = el("optgroup", {label: titel});
+    for (const e of seedListe.filter(e => e.kanal === kanal)) {
+      const o = el("option", {value: e.hash, text: e.name + " · " + e.hash});
+      o.selected = e.hash === gewaehlt;
+      gruppe.append(o);
+    }
+    if (gruppe.children.length) seedFeld.append(gruppe);
+  }
+  seedFeld.onchange = async () => {
+    await api("einstellung", {seeds: {[s.id]: seedFeld.value}});
+    zustand.einstellungen.seeds = {...zustand.einstellungen.seeds, [s.id]: seedFeld.value};
+  };
   const mit = el("input", {type: "checkbox", id: "mitspiel", disabled: laeuft});
   mit.checked = zustand.einstellungen.mitSpiel;
   mit.onchange = () => { api("einstellung", {mitSpiel: mit.checked}); zustand.einstellungen.mitSpiel = mit.checked; };
@@ -111,6 +127,7 @@ function detail() {
       el("div", {class: "meta", text: s.id + " · " + gb(s.groesse)}),
       el("div", {class: "optionen"},
         el("div", {}, el("div", {class: "feld-titel", text: "Controls"}), seg),
+        el("div", {}, el("label", {class: "feld-titel", for: "seed", text: "Seed"}), seedFeld),
         el("label", {class: "haken", for: "mitspiel"}, mit, "Include game in IPA"),
         knoepfe)));
 

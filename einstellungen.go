@@ -29,6 +29,7 @@ type Einstellungen struct {
 	Jobs       int               `json:"jobs"`
 	Spiele     []Spiel           `json:"spiele"`
 	Steuerung  map[string]string `json:"steuerung"` // Spiel-ID → gc | wiimote | seitlich
+	Seeds      map[string]string `json:"seeds"`     // Spiel-ID → gewünschter Seed (leer = empfohlen)
 	MitSpiel   bool              `json:"mitSpiel"`
 	Schluessel string            `json:"schluessel,omitempty"` // Disc-Schlüssel (hex), nur für ISO/WBFS
 }
@@ -46,6 +47,9 @@ func einstLaden() {
 	einst = Einstellungen{MitSpiel: true, Steuerung: map[string]string{}}
 	if d, err := os.ReadFile(einstPfad()); err == nil {
 		json.Unmarshal(d, &einst)
+	}
+	if einst.Seeds == nil {
+		einst.Seeds = map[string]string{}
 	}
 	if einst.Steuerung == nil {
 		einst.Steuerung = map[string]string{}
