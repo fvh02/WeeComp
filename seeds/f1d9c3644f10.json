@@ -1,0 +1,49 @@
+{
+ "name": "The Legend of Zelda: Twilight Princess (experimental)",
+ "getestet": false,
+ "bausatz": {
+  "art": "lto",
+  "id": "lto-5ad5f1eb5ff9"
+ },
+ "clang_min": 23,
+ "profil": {
+  "datei": "rmcp-0b612c26658c.profdata",
+  "sha256": "0b612c26658c80dc8008a87a4f59ad00f722c44d64a76396522f6a21f32c1194",
+  "aufnahme": {
+   "build": "Dolphin (Linux x86-64, -fprofile-generate) with the translated Mario Kart code (AOT on)",
+   "cpu": "CachedInterpreter + AOT, dual core",
+   "szenen": [
+    "race: load a save state on the starting grid, then a random driver for 90 s at unlimited speed"
+   ],
+   "zusammenfuehren": "llvm-profdata merge",
+   "hinweis": "a profile that also covered the menus made the menus slower on the Apple TV"
+  }
+ },
+ "app": {
+  "cpu": "CachedInterpreter + AOT",
+  "dual_core": true,
+  "grafik": "Metal",
+  "fastmem": false,
+  "shader": "load cached shaders before starting, no asynchronous ubershaders",
+  "threads": "QoS user-interactive for CPU and video threads, helper threads utility (efficiency cores)",
+  "aufloesung": "1x",
+  "controller": "controller n = player n",
+  "leistungsanzeige": "off / short / detailed",
+  "matrix": "PSMTXCopy/Concat/MultVec on a fast path if the SDK code matches",
+  "verkettung": "chain after blocks ending without a branch (mtmsr etc.)"
+ },
+ "ergebnis": {
+  "hinweis": "based on 21c704ddbbb8; PGO profile is the Mario Kart one (no Zelda profile yet); REL module code not pre-translated",
+  "apple_tv": "untested",
+  "datum": "2026-12-15"
+ },
+ "spiele": [
+  "RZDP01"
+ ],
+ "steuerung": "wiimote",
+ "umgebung": {
+  "WIIRECOMP_NATIV": "1",
+  "WIIRECOMP_KETTE_ENDE": "1",
+  "WIIRECOMP_NEBEN": "1"
+ }
+}

@@ -27,6 +27,20 @@ Version `n` = stable, `n.x` = experimental based on stable `n`. Newest first.
 | 2.2 | [`eb1cbbd2d416`](seeds/eb1cbbd2d416.json) | 2 | 2026-12-15 16:58 | untested | shipped pipeline list, faster matrix functions, chaining after `mtmsr`, helper threads on efficiency cores, menu videos as still images, background stripes not animated |
 | 2.1 | [`daaa8776108a`](seeds/daaa8776108a.json) | 2 | 2026-12-15 09:17 | untested | menu videos as still images, background stripes not animated |
 
+## The Legend of Zelda: Twilight Princess (RZDP01)
+
+| | Version | Seed |
+|---|---|---|
+| Stable | – | – |
+| Newest experimental | 1.2 | [`b99ab9a147cd`](seeds/b99ab9a147cd.json) |
+
+### Experimental
+
+| Version | Seed | Based on | Date | Apple TV | Changes |
+|---|---|---|---|---|---|
+| 1.2 | [`b99ab9a147cd`](seeds/b99ab9a147cd.json) | 1.1 | 2026-12-16 00:20 | untested | own PGO profile (opening scene, Ordon) |
+| 1.1 | [`f1d9c3644f10`](seeds/f1d9c3644f10.json) | all games 1 | 2026-12-15 21:40 | untested | Wii Remote + Nunchuk, faster matrix functions, chaining after `mtmsr`, helper threads on efficiency cores |
+
 ## All games
 
 ### Experimental

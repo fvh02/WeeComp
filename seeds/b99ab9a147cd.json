@@ -1,0 +1,49 @@
+{
+ "name": "The Legend of Zelda: Twilight Princess, own PGO profile (experimental)",
+ "getestet": false,
+ "bausatz": {
+  "art": "lto",
+  "id": "lto-66faa2cc359f"
+ },
+ "clang_min": 23,
+ "profil": {
+  "datei": "rzdp-26651c21db8f.profdata",
+  "sha256": "26651c21db8f89fde946f353fdf8b037a24a659556ac3954d6da776be70bb79f",
+  "aufnahme": {
+   "build": "WeeComp Dolphin (Linux x86-64, -fprofile-generate) with the translated Twilight Princess code",
+   "cpu": "CachedInterpreter + AOT, dual core, switches of this seed on",
+   "szenen": [
+    "opening scene at the Ordon spring (30 s)",
+    "walking around Ordon with a random stick (90 s and 60 s)"
+   ],
+   "zusammenfuehren": "llvm-profdata merge"
+  }
+ },
+ "app": {
+  "cpu": "CachedInterpreter + AOT",
+  "dual_core": true,
+  "grafik": "Metal",
+  "fastmem": false,
+  "shader": "load cached shaders before starting, no asynchronous ubershaders",
+  "threads": "QoS user-interactive for CPU and video threads, helper threads utility (efficiency cores)",
+  "aufloesung": "1x",
+  "controller": "controller n = player n",
+  "leistungsanzeige": "off / short / detailed",
+  "matrix": "PSMTXCopy/Concat/MultVec on a fast path if the SDK code matches",
+  "verkettung": "chain after blocks ending without a branch (mtmsr etc.)"
+ },
+ "ergebnis": {
+  "hinweis": "based on f1d9c3644f10 with a Twilight Princess profile instead of the Mario Kart one",
+  "apple_tv": "untested",
+  "datum": "2026-12-16"
+ },
+ "spiele": [
+  "RZDP01"
+ ],
+ "steuerung": "wiimote",
+ "umgebung": {
+  "WIIRECOMP_NATIV": "1",
+  "WIIRECOMP_KETTE_ENDE": "1",
+  "WIIRECOMP_NEBEN": "1"
+ }
+}
