@@ -36,20 +36,24 @@
   "aufloesung": "1x",
   "controller": "controller n = player n",
   "leistungsanzeige": "off / short / detailed",
-  "thp_videos": "decoded natively (THPVideoDecode replaced, runtime/THP.cpp)",
+  "thp_videos": "still: first bright frame of each video, then no more decoding",
   "matrix": "PSMTXCopy/Concat/MultVec on a fast path (same arithmetic)",
   "verkettung": "chain after blocks ending without a branch (mtmsr etc.)",
-  "pipelines": "shipped pipeline list compiled before the game starts"
+  "pipelines": "shipped pipeline list compiled before the game starts",
+  "hintergrund": "background stripes (layout pane line0) not animated, nw4r::lyt::Pane::Animate at 80079290"
  },
  "ergebnis": {
   "server": "race (Luigi Circuit, 3 rounds each): first race 87.9 % instead of 83.6 %, lowest drop 73 % instead of 54 %; warm race 87.7 % instead of 85.4 %",
   "apple_tv": "untested",
-  "datum": "2026-12-15"
+  "datum": "2026-12-15",
+  "server_menue": "main menu with still videos 260 % instead of 144 % (single core, earlier build)"
  },
  "umgebung": {
   "WIIRECOMP_NATIV": "1",
   "WIIRECOMP_KETTE_ENDE": "1",
-  "WIIRECOMP_NEBEN": "1"
+  "WIIRECOMP_NEBEN": "1",
+  "WIIRECOMP_THP": "stand",
+  "WIIRECOMP_STILLSTAND": "80079290:line0"
  },
  "pipelines": {
   "datei": "rmcp-pipelines-13dc197039b1.uidcache",
