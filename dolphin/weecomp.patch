@@ -314,10 +314,10 @@ index 8f8f691..227c206 100644
    pthread_set_name_np(pthread_self(), name);
  #elif defined(__NetBSD__)
 diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
-index 93102fa..ac78cca 100644
+index 93102fa..24d7eaf 100644
 --- a/Source/Core/Core/CMakeLists.txt
 +++ b/Source/Core/Core/CMakeLists.txt
-@@ -542,6 +542,12 @@ add_library(core
+@@ -542,6 +542,14 @@ add_library(core
    PowerPC/JitCommon/JitBase.cpp
    PowerPC/JitCommon/JitBase.h
    PowerPC/JitCommon/JitCache.cpp
@@ -326,11 +326,13 @@ index 93102fa..ac78cca 100644
 +  WiiRecomp/WiiRecompRuntime.cpp
 +  WiiRecomp/THP.cpp
 +  WiiRecomp/THP.h
++  WiiRecomp/Stillstand.cpp
++  WiiRecomp/Stillstand.h
 +  PowerPC/JitCommon/BlockRecorder.h
    PowerPC/JitCommon/JitCache.h
    PowerPC/JitInterface.cpp
    PowerPC/JitInterface.h
-@@ -690,8 +696,6 @@ PUBLIC
+@@ -690,8 +698,6 @@ PUBLIC
    pugixml
    sfml-network
    videonull
@@ -339,7 +341,7 @@ index 93102fa..ac78cca 100644
  
  PRIVATE
    FatFs
-@@ -701,6 +705,20 @@ PRIVATE
+@@ -701,6 +707,20 @@ PRIVATE
    ZLIB::ZLIB
  )
  
@@ -361,27 +363,28 @@ index 93102fa..ac78cca 100644
    target_include_directories(core PRIVATE ${LIBUDEV_INCLUDE_DIR})
    target_link_libraries(core PRIVATE ${LIBUDEV_LIBRARY})
 diff --git a/Source/Core/Core/HLE/HLE.cpp b/Source/Core/Core/HLE/HLE.cpp
-index 31b6c2d..e93a9df 100644
+index 31b6c2d..120d274 100644
 --- a/Source/Core/Core/HLE/HLE.cpp
 +++ b/Source/Core/Core/HLE/HLE.cpp
-@@ -18,6 +18,7 @@
+@@ -18,6 +18,8 @@
  #include "Core/Host.h"
  #include "Core/PowerPC/PPCSymbolDB.h"
  #include "Core/PowerPC/PowerPC.h"
++#include "Core/WiiRecomp/Stillstand.h"
 +#include "Core/WiiRecomp/THP.h"
  #include "Core/System.h"
  
  namespace HLE
-@@ -26,7 +27,7 @@ namespace HLE
+@@ -26,7 +28,7 @@ namespace HLE
  static std::map<u32, u32> s_hooked_addresses;
  
  // clang-format off
 -constexpr std::array<Hook, 23> os_patches{{
-+constexpr std::array<Hook, 25> os_patches{{
++constexpr std::array<Hook, 26> os_patches{{
      // Placeholder, os_patches[0] is the "non-existent function" index
      {"FAKE_TO_SKIP_0",               HLE_Misc::UnimplementedFunction,       HookType::Replace, HookFlag::Generic},
  
-@@ -58,7 +59,11 @@ constexpr std::array<Hook, 23> os_patches{{
+@@ -58,7 +60,12 @@ constexpr std::array<Hook, 23> os_patches{{
  
      {"GeckoCodehandler",             HLE_Misc::GeckoCodeHandlerICacheFlush, HookType::Start,   HookFlag::Fixed},
      {"GeckoHandlerReturnTrampoline", HLE_Misc::GeckoReturnTrampoline,       HookType::Replace, HookFlag::Fixed},
@@ -391,15 +394,17 @@ index 31b6c2d..e93a9df 100644
 +    // WiiRecomp: THP-Videos nativ (Adresse per Suche, siehe WiiRecomp/THP.cpp)
 +    {"THPVideoDecode",               WiiRecomp::THP::HLE_VideoDecode,       HookType::Replace, HookFlag::Fixed},
 +    {"THPVideoDecodeCheck",          WiiRecomp::THP::HLE_VideoDecodeCheck,  HookType::Start,   HookFlag::Fixed},
++    {"PaneAnimate",                  WiiRecomp::Stillstand::HLE_PaneAnimate, HookType::Replace, HookFlag::Fixed},
  }};
  // clang-format on
  
-@@ -104,6 +109,8 @@ void PatchFixedFunctions(Core::System& system)
+@@ -104,6 +111,9 @@ void PatchFixedFunctions(Core::System& system)
    // This has to always be installed even if cheats are not enabled because of the possibility of
    // loading a savestate where PC is inside the code handler while cheats are disabled.
    Patch(system, Gecko::HLE_TRAMPOLINE_ADDRESS, "GeckoHandlerReturnTrampoline");
 +
 +  WiiRecomp::THP::Patch(system);
++  WiiRecomp::Stillstand::Patch(system);
  }
  
  void PatchFunctions(Core::System& system)

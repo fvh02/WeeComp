@@ -63,15 +63,16 @@ type Ereignis struct {
 var Schritte = []string{"Read game", "Find code", "Translate", "Compile", "Link", "Icon", "Package"}
 
 type Bausatz struct {
-	ID       string   `json:"id"`
-	Art      string   `json:"art"`
-	Compile  []string `json:"compile"`
-	Link     []string `json:"link"`
-	Eingaben []string `json:"eingaben"`
-	Ordner   string   `json:"-"`
-	Profil   string   `json:"-"` // PGO-Profil aus dem Seed ({PROFIL})
-	Cache    string   `json:"-"` // ThinLTO-Cache ({CACHE})
-	Seed     string   `json:"-"` // Hash des verwendeten Seeds
+	ID       string            `json:"id"`
+	Art      string            `json:"art"`
+	Compile  []string          `json:"compile"`
+	Link     []string          `json:"link"`
+	Eingaben []string          `json:"eingaben"`
+	Ordner   string            `json:"-"`
+	Profil   string            `json:"-"` // PGO-Profil aus dem Seed ({PROFIL})
+	Cache    string            `json:"-"` // ThinLTO-Cache ({CACHE})
+	Seed     string            `json:"-"` // Hash des verwendeten Seeds
+	Umgebung map[string]string `json:"-"` // aus dem Seed, für die App (Info.plist WRUmgebung)
 }
 
 // BausatzLaden: „bausatz“ (normal) oder „bausatz-lto“ neben der Programmdatei
@@ -131,6 +132,7 @@ func seedBausatz(ctx context.Context, id string, a *Auftrag) (*Bausatz, *seed.Se
 		if grund == "" {
 			kit.Cache = filepath.Join(Datenordner(), "lto-cache")
 			kit.Seed = h
+			kit.Umgebung = s.Umgebung
 			hinweis := ""
 			if s.Bausatz.ID != "" && kit.ID != s.Bausatz.ID {
 				hinweis = "kit differs from the seed"
@@ -143,6 +145,7 @@ func seedBausatz(ctx context.Context, id string, a *Auftrag) (*Bausatz, *seed.Se
 		return nil, nil, "", err
 	}
 	kit.Seed = h
+	kit.Umgebung = s.Umgebung
 	if grund != "" {
 		grund += ", using the normal kit (slower)"
 	} else if s.Bausatz.ID != "" && kit.ID != s.Bausatz.ID {
@@ -444,6 +447,9 @@ func packen(ctx context.Context, a Auftrag, kit *Bausatz, id, name, bin string, 
 	info["WRSteuerung"] = a.Steuerung
 	info["WRSeed"] = kit.Seed
 	info["WRBausatz"] = kit.ID
+	if len(kit.Umgebung) > 0 {
+		info["WRUmgebung"] = kit.Umgebung
+	}
 	if bilder != nil {
 		v, err := os.ReadFile(filepath.Join(kit.Ordner, "vorlage.car"))
 		if err == nil {

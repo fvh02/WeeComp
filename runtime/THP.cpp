@@ -16,7 +16,9 @@
 #include "Common/CommonTypes.h"
 #include "Common/Swap.h"
 #include "Core/Core.h"
+#include "Core/CoreTiming.h"
 #include "Core/HLE/HLE.h"
+#include "Core/HW/SystemTimers.h"
 #include "Core/HW/Memmap.h"
 #include "Core/PowerPC/Interpreter/Interpreter_FPUtils.h"
 #include "Core/PowerPC/PowerPC.h"
@@ -924,7 +926,7 @@ u8 ReadScan(State& s, const u8*& f)
 // Liefert den Rückgabewert von THPVideoDecode
 // copies: im Prüfmodus in diese Puffer statt in den Spielspeicher
 s32 DecodeFrame(PowerPC::PowerPCState& ppc, Memory::MemoryManager& memory, u32 file, u32 ty, u32 tu,
-                u32 tv, std::vector<u8>* copies = nullptr)
+                u32 tv, std::vector<u8>* copies = nullptr, size_t* groesse = nullptr)
 {
   if (!file)
     return 25;
@@ -976,6 +978,8 @@ s32 DecodeFrame(PowerPC::PowerPCState& ppc, Memory::MemoryManager& memory, u32 f
 
   const u32 w = s.w, h = s.h, mcus = (w + 15) / 16, rows = (h + 15) / 16;
   const size_t ny = size_t(w) * rows * 16, nc = size_t(w / 2) * rows * 8;
+  if (groesse)
+    groesse[0] = ny, groesse[1] = nc, groesse[2] = nc;
   if (copies)
     copies[0].assign(ny, 0), copies[1].assign(nc, 0), copies[2].assign(nc, 0);
   u8* const oy = copies ? copies[0].data() : memory.GetPointerForRange(ty, ny);
@@ -1017,7 +1021,89 @@ s32 DecodeFrame(PowerPC::PowerPCState& ppc, Memory::MemoryManager& memory, u32 f
   return 0;
 }
 
-int s_mode = -1;  // 0 aus, 1 ersetzen, 2 prüfen
+int s_mode = -1;  // 0 aus, 1 ersetzen, 2 prüfen, 3 Standbild
+
+// Standbild: die ersten Bilder eines Videos dekodieren, bis eins nicht mehr dunkel ist, dann dieses
+// in alle Ausgabepuffer des Videos kopieren statt weiter zu dekodieren
+struct Stand
+{
+  u32 groesse = 0;  // Breite << 16 | Höhe
+  bool fest = false;
+  u32 bilder = 0;
+  u64 zuletzt = 0;
+  std::vector<u8> v[3];
+  std::vector<u32> puffer;     // gesehene Y-Puffer des Videos
+  std::vector<u32> geschrieben;  // Y-Puffer, die das Standbild schon haben
+};
+std::vector<Stand> s_staende;
+
+// Bildgröße aus dem Kopf (SOF0), ohne zu dekodieren
+u32 Groesse(std::span<const u8> in)
+{
+  for (size_t i = 0; i + 9 < in.size() && i < 4096; ++i)
+    if (in[i] == 0xFF && in[i + 1] == 0xC0)
+      return u32(in[i + 7] << 8 | in[i + 8]) << 16 | u32(in[i + 5] << 8 | in[i + 6]);
+  return 0;
+}
+
+bool Enthaelt(const std::vector<u32>& v, u32 x)
+{
+  return std::find(v.begin(), v.end(), x) != v.end();
+}
+
+s32 Standbild(Core::System& system, PowerPC::PowerPCState& ppc, Memory::MemoryManager& memory, u32 file, u32 ty,
+              u32 tu, u32 tv)
+{
+  // je Bildgröße ein Video (im Hauptmenü laufen zwei abwechselnd)
+  const u32 groesse = Groesse(memory.GetSpanForAddress(file));
+  const u64 jetzt = system.GetCoreTiming().GetTicks();
+  const u64 halbe_sek = system.GetSystemTimers().GetTicksPerSecond() / 2;
+  auto it = std::find_if(s_staende.begin(), s_staende.end(), [&](const Stand& x) { return x.groesse == groesse; });
+  if (it == s_staende.end())
+  {
+    s_staende.push_back(Stand{groesse});
+    it = s_staende.end() - 1;
+  }
+  Stand& st = *it;
+  // neues Video gleicher Größe: Pause beim Abspielen
+  if (jetzt - st.zuletzt > halbe_sek)
+    st = Stand{groesse};
+  st.zuletzt = jetzt;
+  if (!Enthaelt(st.puffer, ty))
+    st.puffer.push_back(ty);
+  const u32 ziele[3] = {ty, tu, tv};
+  if (st.fest)
+  {
+    if (!Enthaelt(st.geschrieben, ty))
+    {
+      for (int i = 0; i < 3; ++i)
+        if (u8* p = memory.GetPointerForRange(ziele[i], st.v[i].size()))
+          std::memcpy(p, st.v[i].data(), st.v[i].size());
+      st.geschrieben.push_back(ty);
+    }
+    return 0;
+  }
+  size_t n[3] = {};
+  const s32 r = DecodeFrame(ppc, memory, file, ty, tu, tv, nullptr, n);
+  if (r != 0)
+    return r;
+  const u8* y = memory.GetPointerForRange(ty, n[0]);
+  u64 summe = 0;
+  for (size_t i = 0; i < n[0]; i += 61)
+    summe += y[i];
+  if (++st.bilder >= 60 || summe / std::max<size_t>(1, n[0] / 61) > 40)
+  {
+    for (int i = 0; i < 3; ++i)
+    {
+      const u8* p = memory.GetPointerForRange(ziele[i], n[i]);
+      st.v[i].assign(p, p + n[i]);
+    }
+    st.fest = true;
+    st.geschrieben.push_back(ty);
+    std::fprintf(stderr, "THP-Standbild %ux%u nach %u Bildern\n", groesse >> 16, groesse & 0xFFFF, st.bilder);
+  }
+  return 0;
+}
 
 // Prüfmodus: eigenes Ergebnis merken und beim nächsten Aufruf mit dem des Spiels vergleichen
 struct Pending
@@ -1083,7 +1169,16 @@ void HLE_VideoDecode(const Core::CPUThreadGuard& guard)
     ppc.fpscr.Hex = save_fpscr;
     return;  // Start-Haken: Original läuft weiter
   }
-  ppc.gpr[3] = u32(DecodeFrame(ppc, memory, file, ty, tu, tv));
+  static const bool log = std::getenv("WIIRECOMP_THP_LOG") != nullptr;
+  if (log)
+  {
+    const u8* f = memory.GetPointerForRange(file, 1);
+    const u32 g = Groesse(memory.GetSpanForAddress(file));
+    std::fprintf(stderr, "THP-Aufruf datei %08x y %08x u %08x v %08x lr %08x kopf %02x%02x%02x%02x %ux%u\n", file, ty,
+                 tu, tv, LR(ppc), f[0], f[1], f[2], f[3], g >> 16, g & 0xFFFF);
+  }
+  ppc.gpr[3] = u32(s_mode == 3 ? Standbild(system, ppc, memory, file, ty, tu, tv) :
+                                  DecodeFrame(ppc, memory, file, ty, tu, tv));
   ppc.npc = LR(ppc);
 }
 
@@ -1097,7 +1192,11 @@ void Patch(Core::System& system)
   if (s_mode < 0)
   {
     const char* env = std::getenv("WIIRECOMP_THP");
-    s_mode = !env ? 1 : env[0] == '0' ? 0 : std::strcmp(env, "pruef") == 0 ? 2 : 1;
+    s_mode = !env                             ? 1 :
+             env[0] == '0'                    ? 0 :
+             std::strcmp(env, "pruef") == 0   ? 2 :
+             std::strcmp(env, "stand") == 0   ? 3 :
+                                                1;
   }
   if (s_mode == 0)
     return;
@@ -1141,7 +1240,7 @@ void Patch(Core::System& system)
     const u32 addr = 0x80000000u + fn * 4;
     HLE::Patch(system, addr, s_mode == 2 ? "THPVideoDecodeCheck" : "THPVideoDecode");
     std::fprintf(stderr, "WiiRecomp: THPVideoDecode bei %08x %s\n", addr,
-                 s_mode == 2 ? "(Prüfung)" : "nativ");
+                 s_mode == 2 ? "(Prüfung)" : s_mode == 3 ? "(Standbild)" : "nativ");
     return;
   }
 }

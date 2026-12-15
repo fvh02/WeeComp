@@ -48,6 +48,8 @@ type Seed struct {
 	ClangMin  int      `json:"clang_min,omitempty"`
 	Profil    *Profil  `json:"profil,omitempty"`
 	Steuerung string   `json:"steuerung,omitempty"`
+	// Umgebung: Umgebungsvariablen, die die App vor dem Start setzt (z. B. WIIRECOMP_THP)
+	Umgebung map[string]string `json:"umgebung,omitempty"`
 	// App und Analyse: dokumentierte Einstellungen des Weges (Teil des Hashs)
 	App     map[string]any `json:"app,omitempty"`
 	Analyse map[string]any `json:"analyse,omitempty"`

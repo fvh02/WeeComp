@@ -45,11 +45,13 @@ Missing LTO kit, Clang ≥ 23 or profile → normal kit.
 |---|---|---|---|
 | [`92f003bc349b`](seeds/92f003bc349b.json) | official | [Mario Kart Wii](games/MarioKartWii.md) (RMCP01) | native THP videos, tested on the Apple TV |
 | [`d61dfa7dfaed`](seeds/d61dfa7dfaed.json) | official | [Mario Kart Wii](games/MarioKartWii.md) (RMCP01) | race 99–100 %, drops to 96 % |
+| [`daaa8776108a`](seeds/daaa8776108a.json) | experimental | [Mario Kart Wii](games/MarioKartWii.md) (RMCP01) | still menu videos and background stripes, untested |
 | [`21c704ddbbb8`](seeds/21c704ddbbb8.json) | experimental | all games | untested |
 
 - Seed = first 12 hex digits of SHA-256 over the JSON in [`seeds/`](seeds) (sorted keys, no whitespace, without `ergebnis`)
 - Channels in [`seeds/index.json`](seeds/index.json): `official`, `experimental`
 - `spiele` empty = all games
+- `umgebung`: environment variables the app sets before starting the game
 - WeeComp loads index and seeds from `main`, checks the hashes, falls back to the bundled seeds
 - PGO profiles: release [`seeds`](https://github.com/fvh02/WeeComp/releases/tag/seeds), SHA-256 checked
 - Seed in the app: Info.plist `WRSeed`, `WRBausatz`; settings → System → Seed

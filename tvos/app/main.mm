@@ -785,6 +785,12 @@ static void WiimotesAbgleichen()
     return;
   }
   setenv("WIIRECOMP_AOT", einst.aot ? "1" : "0", 1);
+  // Seed: Umgebungsvariablen für die Laufzeit (z. B. WIIRECOMP_THP, WIIRECOMP_STILLSTAND)
+  NSDictionary* umgebung = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"WRUmgebung"];
+  if ([umgebung isKindOfClass:NSDictionary.class])
+    for (NSString* k in umgebung)
+      if ([k hasPrefix:@"WIIRECOMP_"] && [umgebung[k] isKindOfClass:NSString.class])
+        setenv(k.UTF8String, [umgebung[k] UTF8String], 1);
   auto boot = BootParameters::GenerateFromFile(std::string(spiel.UTF8String));
   if (!BootManager::BootCore(Core::System::GetInstance(), std::move(boot), wsi))
   {
