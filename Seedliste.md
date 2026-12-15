@@ -22,6 +22,7 @@ Seeds per game. Files in [`seeds/`](seeds), channels in [`seeds/index.json`](see
 
 | Version | Seed | Date | Changes |
 |---|---|---|---|
+| 2.3 | [`be5419029410`](seeds/be5419029410.json) | 2026-12-15 19:41 | based on 2.2: new PGO profile recorded with the current code |
 | 2.2 | [`eb1cbbd2d416`](seeds/eb1cbbd2d416.json) | 2026-12-15 16:58 | based on 2: shipped pipeline list, faster matrix functions, chaining after `mtmsr`, helper threads on efficiency cores, menu videos as still images, background stripes not animated |
 | 2.1 | [`daaa8776108a`](seeds/daaa8776108a.json) | 2026-12-15 09:17 | based on 2: menu videos as still images, background stripes not animated |
 

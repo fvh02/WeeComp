@@ -1,0 +1,68 @@
+{
+ "name": "Mario Kart Wii – faster race, new PGO profile (experimental)",
+ "getestet": false,
+ "spiele": [
+  "RMCP01"
+ ],
+ "bausatz": {
+  "art": "lto",
+  "id": "lto-aaa2aafd7636"
+ },
+ "clang_min": 23,
+ "profil": {
+  "datei": "rmcp-1622547b71ee.profdata",
+  "sha256": "1622547b71ee59e95cdcb888c4dcc9456ba9a0e9357cfdf453751e05f796eaae",
+  "aufnahme": {
+   "build": "WeeComp Dolphin (Linux x86-64, -fprofile-generate) with the translated Mario Kart code of this build path",
+   "cpu": "CachedInterpreter + AOT, dual core, switches of this seed on",
+   "szenen": [
+    "race on Luigi Circuit: two drives (90 s and 60 s) with a random driver, unlimited speed"
+   ],
+   "zusammenfuehren": "llvm-profdata merge",
+   "hinweis": "race only; the old profile was recorded with different code and barely matched"
+  }
+ },
+ "steuerung": "gc",
+ "analyse": {
+  "rel_ladeadressen": "intern/analyse/module.go (RMCP01: StaticR.rel)"
+ },
+ "app": {
+  "cpu": "CachedInterpreter + AOT",
+  "dual_core": true,
+  "grafik": "Metal",
+  "fastmem": false,
+  "shader": "load cached shaders before starting, no asynchronous ubershaders",
+  "threads": "QoS user-interactive for CPU and video threads, helper threads utility (efficiency cores)",
+  "aufloesung": "1x",
+  "controller": "controller n = player n",
+  "leistungsanzeige": "off / short / detailed",
+  "thp_videos": "still: first bright frame of each video, then no more decoding",
+  "matrix": "PSMTXCopy/Concat/MultVec on a fast path (same arithmetic)",
+  "verkettung": "chain after blocks ending without a branch (mtmsr etc.)",
+  "pipelines": "shipped pipeline list compiled before the game starts",
+  "hintergrund": "background stripes (layout pane line0) not animated, nw4r::lyt::Pane::Animate at 80079290"
+ },
+ "ergebnis": {
+  "server": "race (Luigi Circuit, 3 rounds each, same switches): 119.3 % instead of 87.8 % with the old profile, lowest drop 96-100 % instead of 72-74 %, CPU thread -26 %; main menu 339 % instead of 284 %; race type selection 285 % instead of 229 %",
+  "apple_tv": "untested",
+  "datum": "2026-12-15"
+ },
+ "umgebung": {
+  "WIIRECOMP_NATIV": "1",
+  "WIIRECOMP_KETTE_ENDE": "1",
+  "WIIRECOMP_NEBEN": "1",
+  "WIIRECOMP_THP": "stand",
+  "WIIRECOMP_STILLSTAND": "80079290:line0"
+ },
+ "pipelines": {
+  "datei": "rmcp-pipelines-13dc197039b1.uidcache",
+  "sha256": "13dc197039b18aacd0b451558aa9196d168bf1b4585b8d17cdbf04cd9e5a7694",
+  "aufnahme": {
+   "build": "Dolphin (Linux x86-64) with the translated Mario Kart code",
+   "szenen": [
+    "title screen to Luigi Circuit through all menus",
+    "100 s of racing on Luigi Circuit"
+   ]
+  }
+ }
+}
