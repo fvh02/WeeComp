@@ -106,6 +106,11 @@ void NoteHit(u32 address);
 void PrintStats();
 // Zähler für die Leistungsanzeige: Blöcke aus AOT/ohne beim Übersetzen, Einstiege zur Laufzeit
 extern u64 g_aot_runs, g_runs;
+// Messung (WIIRECOMP_EINSTIEGE=1): Einstiege aus dem Verteiler je Blockadresse zählen,
+// AusgabeEinstiege() lässt sie beim nächsten Einstieg auf dem CPU-Thread ausgeben
+extern bool g_einstiege;
+void NoteEntry(u32 address);
+void AusgabeEinstiege();
 struct AotStatistik
 {
   bool aktiv;

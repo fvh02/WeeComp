@@ -37,6 +37,9 @@
 #include "Core/IOS/USB/Bluetooth/BTEmu.h"
 #include "Core/IOS/USB/Bluetooth/WiimoteDevice.h"
 #include "Core/WiiUtils.h"
+#include "Common/FileUtil.h"
+#include "VideoCommon/GXPipelineTypes.h"
+#include <set>
 #include "VideoCommon/VideoConfig.h"
 #include "Core/WiiRecomp/tvos/WiimoteNetz.h"
 #import "Miis.h"
@@ -630,6 +633,41 @@ static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
   l_r33 = WiiRecompZaehler::ruckler_33, l_r50 = WiiRecompZaehler::ruckler_50;
 }
 
+// Seed: mitgelieferte Pipeline-Liste (<Spiel-ID>.uidcache im Bundle) in Dolphins UID-Cache übernehmen,
+// damit beim Start alle bekannten Pipelines vorkompiliert werden. Fehlende Einträge werden angehängt.
+static void PipelinesZusammenfuehren()
+{
+  NSString* bundle = NSBundle.mainBundle.bundlePath;
+  for (NSString* f in [NSFileManager.defaultManager contentsOfDirectoryAtPath:bundle error:nil])
+  {
+    if (![f hasSuffix:@".uidcache"])
+      continue;
+    constexpr size_t kopf = 8, satz = sizeof(SerializedGXPipelineUid);
+    std::string quelle;
+    File::ReadFileToString([bundle stringByAppendingPathComponent:f].UTF8String, quelle);
+    if (quelle.size() < kopf || (quelle.size() - kopf) % satz != 0)
+      continue;
+    const std::string ziel = File::GetUserPath(D_CACHE_IDX) + f.UTF8String;
+    File::CreateFullPath(ziel);
+    std::string vorhanden;
+    if (!File::ReadFileToString(ziel, vorhanden) || vorhanden.size() < kopf ||
+        vorhanden.compare(0, kopf, quelle, 0, kopf) != 0 || (vorhanden.size() - kopf) % satz != 0)
+    {
+      File::WriteStringToFile(ziel, quelle);  // kein oder anderer Cache: Liste übernehmen
+      continue;
+    }
+    std::set<std::string> bekannt;
+    for (size_t i = kopf; i < vorhanden.size(); i += satz)
+      bekannt.insert(vorhanden.substr(i, satz));
+    std::string neu;
+    for (size_t i = kopf; i < quelle.size(); i += satz)
+      if (!bekannt.contains(quelle.substr(i, satz)))
+        neu += quelle.substr(i, satz);
+    if (!neu.empty())
+      File::WriteStringToFile(ziel, vorhanden + neu);
+  }
+}
+
 // Wiimote n verbunden, solange Controller n da ist – auch für Controller, die erst im Spiel dazukommen
 static void WiimotesAbgleichen()
 {
@@ -791,6 +829,7 @@ static void WiimotesAbgleichen()
     for (NSString* k in umgebung)
       if ([k hasPrefix:@"WIIRECOMP_"] && [umgebung[k] isKindOfClass:NSString.class])
         setenv(k.UTF8String, [umgebung[k] UTF8String], 1);
+  PipelinesZusammenfuehren();
   auto boot = BootParameters::GenerateFromFile(std::string(spiel.UTF8String));
   if (!BootManager::BootCore(Core::System::GetInstance(), std::move(boot), wsi))
   {

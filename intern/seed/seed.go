@@ -41,13 +41,16 @@ var (
 )
 
 type Seed struct {
-	Name      string   `json:"name"`
-	Getestet  bool     `json:"getestet"`
-	Spiele    []string `json:"spiele,omitempty"` // leer: alle Spiele
-	Bausatz   Bausatz  `json:"bausatz"`
-	ClangMin  int      `json:"clang_min,omitempty"`
-	Profil    *Profil  `json:"profil,omitempty"`
-	Steuerung string   `json:"steuerung,omitempty"`
+	Name     string   `json:"name"`
+	Getestet bool     `json:"getestet"`
+	Spiele   []string `json:"spiele,omitempty"` // leer: alle Spiele
+	Bausatz  Bausatz  `json:"bausatz"`
+	ClangMin int      `json:"clang_min,omitempty"`
+	Profil   *Profil  `json:"profil,omitempty"`
+	// Pipelines: Liste der Grafik-Pipelines (Dolphin-UID-Cache), die die App vor dem Start kompiliert;
+	// liegt wie das Profil im Release „seeds“
+	Pipelines *Profil `json:"pipelines,omitempty"`
+	Steuerung string  `json:"steuerung,omitempty"`
 	// Umgebung: Umgebungsvariablen, die die App vor dem Start setzt (z. B. WIIRECOMP_THP)
 	Umgebung map[string]string `json:"umgebung,omitempty"`
 	// App und Analyse: dokumentierte Einstellungen des Weges (Teil des Hashs)

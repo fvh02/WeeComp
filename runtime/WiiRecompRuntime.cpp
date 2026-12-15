@@ -3,6 +3,8 @@
 #include "Core/WiiRecomp/Diagnose.h"
 
 #include <algorithm>
+#include <unordered_map>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
@@ -124,6 +126,38 @@ void NoteMiss(u32 address)
 }
 
 u64 g_aot_runs = 0, g_runs = 0;
+
+bool g_einstiege = [] {
+  const char* e = std::getenv("WIIRECOMP_EINSTIEGE");
+  return e && e[0] == '1';
+}();
+namespace
+{
+std::unordered_map<u32, u64> s_einstiege;
+std::atomic<bool> s_ausgabe{false};
+}  // namespace
+
+void AusgabeEinstiege()
+{
+  s_ausgabe = true;
+}
+
+void NoteEntry(u32 address)
+{
+  ++s_einstiege[address];
+  if (!s_ausgabe.load(std::memory_order_relaxed)) [[likely]]
+    return;
+  s_ausgabe = false;
+  std::vector<std::pair<u64, u32>> v;
+  u64 summe = 0;
+  for (const auto& [a, n] : s_einstiege)
+    v.push_back({n, a}), summe += n;
+  std::sort(v.rbegin(), v.rend());
+  std::fprintf(stderr, "WIIRECOMP_EINSTIEGE summe %llu adressen %zu\n", (unsigned long long)summe, v.size());
+  for (size_t i = 0; i < v.size() && i < 40; ++i)
+    std::fprintf(stderr, "WIIRECOMP_EINSTIEG %08x %llu\n", v[i].second, (unsigned long long)v[i].first);
+  s_einstiege.clear();
+}
 
 AotStatistik Statistik()
 {

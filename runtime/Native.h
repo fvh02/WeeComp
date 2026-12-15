@@ -2,6 +2,7 @@
 #pragma once
 
 #include <bit>
+#include <cstdlib>
 #include <cstring>
 
 #include "Common/TypeUtils.h"
@@ -262,6 +263,16 @@ inline BlockFn ChainLookup(u32 address)
   }
 }
 
+// WIIRECOMP_KETTE_ENDE=1: nach Blockenden ohne Sprung (mtmsr u. a.) direkt verketten
+inline bool KetteNachEnde()
+{
+  static const bool an = [] {
+    const char* e = std::getenv("WIIRECOMP_KETTE_ENDE");
+    return e && e[0] == '1';
+  }();
+  return an;
+}
+
 // Blockende (wie CachedInterpreter::EndBlock); Leistungszähler nur, wenn eingeschaltet
 inline bool ExitEnd(PowerPC::PowerPCState& ppc, u32 cycles, u32 num_load_stores, u32 num_fp)
 {
@@ -272,3 +283,6 @@ inline bool ExitEnd(PowerPC::PowerPCState& ppc, u32 cycles, u32 num_load_stores,
   return true;
 }
 }  // namespace WiiRecomp::Gen
+
+// Schnellwege für SDK-Matrixfunktionen (vom Generator per Signatur eingesetzt)
+#include "Core/WiiRecomp/Mathe.h"

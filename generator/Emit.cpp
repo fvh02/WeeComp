@@ -1,6 +1,7 @@
 // WiiRecomp-Generator: Codeerzeugung (Blockrahmen, Stufe 0, Tabelle)
 #include "Emit.h"
 
+#include <algorithm>
 #include <fstream>
 #include <set>
 
@@ -546,6 +547,51 @@ std::string Emitter::EmitStub(const BlockCode& b)
                      b.address, m_func_entry[home], home, m_func_entry[home], home);
 }
 
+namespace
+{
+// Schnellwege für SDK-Matrixfunktionen (runtime/Mathe.h, werkzeuge/mathe-gen.py): gleiche Befehlswörter,
+// bei maskierten Stellen (lis/addi mit Adresse) nur die oberen 16 Bit
+struct MatheSignatur
+{
+  const char* name;
+  std::vector<u32> words;
+  std::vector<u32> masked;
+};
+
+const std::vector<MatheSignatur>& MatheSignaturen()
+{
+  static const std::vector<MatheSignatur> s = {
+      {"PSMTXCopy", {0xe0030000u, 0xf0040000u, 0xe0230008u, 0xf0240008u, 0xe0430010u, 0xf0440010u, 0xe0630018u, 0xf0640018u, 0xe0830020u, 0xf0840020u, 0xe0a30028u, 0xf0a40028u, 0x4e800020u}, {}},
+      {"PSMTXConcat", {0x9421ffc0u, 0xe0030000u, 0xd9c10008u, 0xe0c40000u, 0x3cc08038u, 0xe0e40008u, 0xd9e10010u, 0x38c65a08u, 0xdbe10028u, 0xe1040010u, 0x11860018u, 0xe0430010u, 0x11a70018u, 0xe3e60000u, 0x11c60098u, 0xe1240018u, 0x11e70098u, 0xe0230008u, 0x1188601eu, 0xe0630018u, 0x11c8709eu, 0xe1440020u, 0x11a9681eu, 0xe1640028u, 0x11e9789eu, 0xe0830020u, 0xe0a30028u, 0x118a605cu, 0x11ab685cu, 0x11ca70dcu, 0x11eb78dcu, 0xf1850000u, 0x10460118u, 0x11bf685eu, 0x10070118u, 0xf1c50010u, 0x11ff78deu, 0xf1a50008u, 0x1048111eu, 0x1009011eu, 0x104a115cu, 0xc9c10008u, 0xf1e50018u, 0x100b015cu, 0xf0450020u, 0x101f015eu, 0xc9e10010u, 0xf0050028u, 0xcbe10028u, 0x38210040u, 0x4e800020u}, {4, 7}},
+      {"PSMTXMultVec", {0xe0040000u, 0xe0430000u, 0xe0248008u, 0x10820032u, 0xe0630008u, 0x10a3207au, 0xe1030010u, 0x10c52994u, 0xe1230018u, 0x11480032u, 0xf0c58000u, 0x1169507au, 0xe0430020u, 0x118b5b14u, 0xe0630028u, 0x10820032u, 0xf1858004u, 0x10a3207au, 0x10c52994u, 0xf0c58008u, 0x4e800020u}, {}},
+  };
+  return s;
+}
+
+// Aufruf des Schnellwegs, wenn der Funktionsanfang einer Signatur entspricht
+std::string MatheAufruf(const BlockCode& b)
+{
+  for (const auto& s : MatheSignaturen())
+  {
+    if (b.words.size() < s.words.size())
+      continue;
+    bool gleich = true;
+    std::string args;
+    for (size_t i = 0; i < s.words.size() && gleich; ++i)
+    {
+      const bool maskiert = std::find(s.masked.begin(), s.masked.end(), u32(i)) != s.masked.end();
+      gleich = maskiert ? (b.words[i] & 0xFFFF0000u) == (s.words[i] & 0xFFFF0000u) : b.words[i] == s.words[i];
+      if (maskiert)
+        args += fmt::format(", {:#010x}u", b.words[i]);
+    }
+    if (gleich)
+      return fmt::format("  if (ppc.pc == {:#x}u && Mathe::An() && Mathe::{}(ppc, c{})) [[likely]]\n    return true;\n",
+                         b.address, s.name, args);
+  }
+  return {};
+}
+}  // namespace
+
 std::string Emitter::EmitFunction(const Func& f, u32 fi, const std::vector<BlockCode>& blocks)
 {
   std::set<u32> labels;
@@ -556,7 +602,11 @@ std::string Emitter::EmitFunction(const Func& f, u32 fi, const std::vector<Block
     return fmt::format("bool {}(PowerPC::PowerPCState&, const Ctx&);", fname(home));
   };
 
-  std::string body = "  switch (ppc.pc)\n  {\n";
+  std::string body;
+  for (u32 k : f.blocks)
+    if (blocks[k].address == m_func_entry[fi])
+      body += MatheAufruf(blocks[k]);
+  body += "  switch (ppc.pc)\n  {\n";
   for (u32 k : f.blocks)
     body += fmt::format("  case {0:#x}u: goto L_{0:08x};\n", blocks[k].address);
   body += "  default: return true;\n  }\n";
@@ -636,6 +686,14 @@ std::string Emitter::EmitFunction(const Func& f, u32 fi, const std::vector<Block
     {
       for (u32 t : ex.intra)
         go_static(t);
+      // Blockende ohne Sprung (mtmsr u. a.): der Interpreter-Rumpf hat Ausnahmen schon geprüft und
+      // pc gesetzt. Ist pc der Folgebefehl, direkt weiter statt über den Verteiler (Schalter)
+      if (b.ends_with_branch && op != "bx" && op != "bcx" && op != "bclrx" && op != "bcctrx")
+      {
+        body += "  if (KetteNachEnde())\n  {\n";
+        go_static(bi.next);
+        body += "  }\n";
+      }
       if (is_bcctr)
       {
         body += fmt::format("  {{\n    {}\n    if (const BlockFn fn = ChainLookup(ppc.pc))\n"

@@ -63,16 +63,17 @@ type Ereignis struct {
 var Schritte = []string{"Read game", "Find code", "Translate", "Compile", "Link", "Icon", "Package"}
 
 type Bausatz struct {
-	ID       string            `json:"id"`
-	Art      string            `json:"art"`
-	Compile  []string          `json:"compile"`
-	Link     []string          `json:"link"`
-	Eingaben []string          `json:"eingaben"`
-	Ordner   string            `json:"-"`
-	Profil   string            `json:"-"` // PGO-Profil aus dem Seed ({PROFIL})
-	Cache    string            `json:"-"` // ThinLTO-Cache ({CACHE})
-	Seed     string            `json:"-"` // Hash des verwendeten Seeds
-	Umgebung map[string]string `json:"-"` // aus dem Seed, für die App (Info.plist WRUmgebung)
+	ID        string            `json:"id"`
+	Art       string            `json:"art"`
+	Compile   []string          `json:"compile"`
+	Link      []string          `json:"link"`
+	Eingaben  []string          `json:"eingaben"`
+	Ordner    string            `json:"-"`
+	Profil    string            `json:"-"` // PGO-Profil aus dem Seed ({PROFIL})
+	Cache     string            `json:"-"` // ThinLTO-Cache ({CACHE})
+	Seed      string            `json:"-"` // Hash des verwendeten Seeds
+	Umgebung  map[string]string `json:"-"` // aus dem Seed, für die App (Info.plist WRUmgebung)
+	Pipelines string            `json:"-"` // Pipeline-Liste aus dem Seed (<Spiel-ID>.uidcache in der App)
 }
 
 // BausatzLaden: „bausatz“ (normal) oder „bausatz-lto“ neben der Programmdatei
@@ -96,6 +97,21 @@ func (b *Bausatz) ersetzen(l []string, sdk string) []string {
 		out[i] = a
 	}
 	return out
+}
+
+// pipelinesPfad: Pipeline-Liste des Seeds (wie das Profil gesucht oder geladen); leer, wenn keine
+// oder nicht ladbar (dann kompiliert die App die Pipelines wie bisher erst beim ersten Bedarf)
+func pipelinesPfad(ctx context.Context, s *seed.Seed) string {
+	if s.Pipelines == nil {
+		return ""
+	}
+	p, err := seed.ProfilPfad(ctx, s.Pipelines,
+		[]string{filepath.Join(ProgrammOrdner(), "profile"), filepath.Join(Datenordner(), "profile")},
+		filepath.Join(Datenordner(), "profile"))
+	if err != nil {
+		return ""
+	}
+	return p
 }
 
 // seedBausatz wählt den Seed und lädt den Bausatz dazu. Fehlt etwas für den LTO-Weg (Bausatz, Clang-Version,
@@ -133,6 +149,7 @@ func seedBausatz(ctx context.Context, id string, a *Auftrag) (*Bausatz, *seed.Se
 			kit.Cache = filepath.Join(Datenordner(), "lto-cache")
 			kit.Seed = h
 			kit.Umgebung = s.Umgebung
+			kit.Pipelines = pipelinesPfad(ctx, s)
 			hinweis := ""
 			if s.Bausatz.ID != "" && kit.ID != s.Bausatz.ID {
 				hinweis = "kit differs from the seed"
@@ -146,6 +163,7 @@ func seedBausatz(ctx context.Context, id string, a *Auftrag) (*Bausatz, *seed.Se
 	}
 	kit.Seed = h
 	kit.Umgebung = s.Umgebung
+	kit.Pipelines = pipelinesPfad(ctx, s)
 	if grund != "" {
 		grund += ", using the normal kit (slower)"
 	} else if s.Bausatz.ID != "" && kit.ID != s.Bausatz.ID {
@@ -430,6 +448,11 @@ func packen(ctx context.Context, a Auftrag, kit *Bausatz, id, name, bin string, 
 	ent := prof.Entitlements
 	ent["application-identifier"] = prof.Team + "." + bid
 	dateiKopieren(a.Profil, filepath.Join(app, "embedded.mobileprovision"), 0o644)
+	if kit.Pipelines != "" {
+		if err := dateiKopieren(kit.Pipelines, filepath.Join(app, id+".uidcache"), 0o644); err != nil {
+			return "", err
+		}
+	}
 
 	var info map[string]any
 	vorlage, _ := os.ReadFile(filepath.Join(kit.Ordner, "Info.plist"))
