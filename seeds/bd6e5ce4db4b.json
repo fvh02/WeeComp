@@ -1,0 +1,65 @@
+{
+ "name": "Mario Kart Wii – faster race (experimental)",
+ "getestet": false,
+ "spiele": [
+  "RMCP01"
+ ],
+ "bausatz": {
+  "art": "lto",
+  "id": "lto-5ad5f1eb5ff9"
+ },
+ "clang_min": 23,
+ "profil": {
+  "datei": "rmcp-0b612c26658c.profdata",
+  "sha256": "0b612c26658c80dc8008a87a4f59ad00f722c44d64a76396522f6a21f32c1194",
+  "aufnahme": {
+   "build": "Dolphin (Linux x86-64, -fprofile-generate) with the translated Mario Kart code (AOT on)",
+   "cpu": "CachedInterpreter + AOT, dual core",
+   "szenen": [
+    "race: load a save state on the starting grid, then a random driver for 90 s at unlimited speed"
+   ],
+   "zusammenfuehren": "llvm-profdata merge",
+   "hinweis": "a profile that also covered the menus made the menus slower on the Apple TV"
+  }
+ },
+ "steuerung": "gc",
+ "analyse": {
+  "rel_ladeadressen": "intern/analyse/module.go (RMCP01: StaticR.rel)"
+ },
+ "app": {
+  "cpu": "CachedInterpreter + AOT",
+  "dual_core": true,
+  "grafik": "Metal",
+  "fastmem": false,
+  "shader": "load cached shaders before starting, no asynchronous ubershaders",
+  "threads": "QoS user-interactive for CPU and video threads, helper threads utility (efficiency cores)",
+  "aufloesung": "1x",
+  "controller": "controller n = player n",
+  "leistungsanzeige": "off / short / detailed",
+  "thp_videos": "decoded natively (THPVideoDecode replaced, runtime/THP.cpp)",
+  "matrix": "PSMTXCopy/Concat/MultVec on a fast path (same arithmetic)",
+  "verkettung": "chain after blocks ending without a branch (mtmsr etc.)",
+  "pipelines": "shipped pipeline list compiled before the game starts"
+ },
+ "ergebnis": {
+  "server": "race (Luigi Circuit, 3 rounds each): first race 87.9 % instead of 83.6 %, lowest drop 73 % instead of 54 %; warm race 87.7 % instead of 85.4 %",
+  "apple_tv": "untested",
+  "datum": "2026-12-15"
+ },
+ "umgebung": {
+  "WIIRECOMP_NATIV": "1",
+  "WIIRECOMP_KETTE_ENDE": "1",
+  "WIIRECOMP_NEBEN": "1"
+ },
+ "pipelines": {
+  "datei": "rmcp-pipelines-13dc197039b1.uidcache",
+  "sha256": "13dc197039b18aacd0b451558aa9196d168bf1b4585b8d17cdbf04cd9e5a7694",
+  "aufnahme": {
+   "build": "Dolphin (Linux x86-64) with the translated Mario Kart code",
+   "szenen": [
+    "title screen to Luigi Circuit through all menus",
+    "100 s of racing on Luigi Circuit"
+   ]
+  }
+ }
+}

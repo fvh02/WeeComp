@@ -642,7 +642,7 @@ static void PipelinesZusammenfuehren()
   {
     if (![f hasSuffix:@".uidcache"])
       continue;
-    constexpr size_t kopf = 8, satz = sizeof(SerializedGXPipelineUid);
+    constexpr size_t kopf = 8, satz = sizeof(VideoCommon::SerializedGXPipelineUid);
     std::string quelle;
     File::ReadFileToString([bundle stringByAppendingPathComponent:f].UTF8String, quelle);
     if (quelle.size() < kopf || (quelle.size() - kopf) % satz != 0)

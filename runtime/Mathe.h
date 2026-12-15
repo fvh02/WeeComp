@@ -118,54 +118,54 @@ inline bool PSMTXConcat(PowerPC::PowerPCState& ppc, const Ctx& c, u32 w4, u32 w7
     g1 = g1 + 0x40u;
   }
   StoreTo<u32>(p[0], 0, g1); g1 = g1 + 0xffffffc0u;
-  { const u64 v = LoadFrom<u64>(p[2], 0); ppc.ps[0].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
-  StoreTo<u64>(p[3], 0, ppc.ps[14].PS0AsU64());
-  { const u64 v = LoadFrom<u64>(p[4], 0); ppc.ps[6].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
+  { const u64 v = LoadFrom<u64>(p[1], 0); ppc.ps[0].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
+  StoreTo<u64>(p[2], 0, ppc.ps[14].PS0AsU64());
+  { const u64 v = LoadFrom<u64>(p[3], 0); ppc.ps[6].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
   g6 = 0u + ((w4 & 0xffffu) << 16);
-  { const u64 v = LoadFrom<u64>(p[6], 0); ppc.ps[7].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
-  StoreTo<u64>(p[7], 0, ppc.ps[15].PS0AsU64());
+  { const u64 v = LoadFrom<u64>(p[4], 0); ppc.ps[7].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
+  StoreTo<u64>(p[5], 0, ppc.ps[15].PS0AsU64());
   g6 = g6 + u32(s32(s16(w7 & 0xffffu)));
-  StoreTo<u64>(p[9], 0, ppc.ps[31].PS0AsU64());
-  { const u64 v = LoadFrom<u64>(p[10], 0); ppc.ps[8].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
+  StoreTo<u64>(p[6], 0, ppc.ps[31].PS0AsU64());
+  { const u64 v = LoadFrom<u64>(p[7], 0); ppc.ps[8].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_muls0(ic, UGeckoInstruction{0x11860018u}); }
-  { const u64 v = LoadFrom<u64>(p[11], 0); ppc.ps[2].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
+  { const u64 v = LoadFrom<u64>(p[8], 0); ppc.ps[2].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_muls0(ic, UGeckoInstruction{0x11a70018u}); }
-  { const u64 v = LoadFrom<u64>(p[12], 0); ppc.ps[31].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
+  { const u64 v = LoadFrom<u64>(p[9], 0); ppc.ps[31].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_muls0(ic, UGeckoInstruction{0x11c60098u}); }
-  { const u64 v = LoadFrom<u64>(p[13], 0); ppc.ps[9].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
+  { const u64 v = LoadFrom<u64>(p[10], 0); ppc.ps[9].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_muls0(ic, UGeckoInstruction{0x11e70098u}); }
-  { const u64 v = LoadFrom<u64>(p[14], 0); ppc.ps[1].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
+  { const u64 v = LoadFrom<u64>(p[11], 0); ppc.ps[1].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds1(ic, UGeckoInstruction{0x1188601eu}); }
-  { const u64 v = LoadFrom<u64>(p[15], 0); ppc.ps[3].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
+  { const u64 v = LoadFrom<u64>(p[12], 0); ppc.ps[3].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds1(ic, UGeckoInstruction{0x11c8709eu}); }
-  { const u64 v = LoadFrom<u64>(p[16], 0); ppc.ps[10].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
+  { const u64 v = LoadFrom<u64>(p[13], 0); ppc.ps[10].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds1(ic, UGeckoInstruction{0x11a9681eu}); }
-  { const u64 v = LoadFrom<u64>(p[17], 0); ppc.ps[11].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
+  { const u64 v = LoadFrom<u64>(p[14], 0); ppc.ps[11].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds1(ic, UGeckoInstruction{0x11e9789eu}); }
-  { const u64 v = LoadFrom<u64>(p[18], 0); ppc.ps[4].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
-  { const u64 v = LoadFrom<u64>(p[19], 0); ppc.ps[5].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
+  { const u64 v = LoadFrom<u64>(p[15], 0); ppc.ps[4].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
+  { const u64 v = LoadFrom<u64>(p[16], 0); ppc.ps[5].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds0(ic, UGeckoInstruction{0x118a605cu}); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds0(ic, UGeckoInstruction{0x11ab685cu}); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds0(ic, UGeckoInstruction{0x11ca70dcu}); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds0(ic, UGeckoInstruction{0x11eb78dcu}); }
-  StoreTo<u64>(p[20], 0, (u64{ConvertToSingleFTZ(ppc.ps[12].PS0AsU64())} << 32) | u64{ConvertToSingleFTZ(ppc.ps[12].PS1AsU64())});
+  StoreTo<u64>(p[17], 0, (u64{ConvertToSingleFTZ(ppc.ps[12].PS0AsU64())} << 32) | u64{ConvertToSingleFTZ(ppc.ps[12].PS1AsU64())});
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_muls0(ic, UGeckoInstruction{0x10460118u}); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds1(ic, UGeckoInstruction{0x11bf685eu}); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_muls0(ic, UGeckoInstruction{0x10070118u}); }
-  StoreTo<u64>(p[21], 0, (u64{ConvertToSingleFTZ(ppc.ps[14].PS0AsU64())} << 32) | u64{ConvertToSingleFTZ(ppc.ps[14].PS1AsU64())});
+  StoreTo<u64>(p[18], 0, (u64{ConvertToSingleFTZ(ppc.ps[14].PS0AsU64())} << 32) | u64{ConvertToSingleFTZ(ppc.ps[14].PS1AsU64())});
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds1(ic, UGeckoInstruction{0x11ff78deu}); }
-  StoreTo<u64>(p[22], 0, (u64{ConvertToSingleFTZ(ppc.ps[13].PS0AsU64())} << 32) | u64{ConvertToSingleFTZ(ppc.ps[13].PS1AsU64())});
+  StoreTo<u64>(p[19], 0, (u64{ConvertToSingleFTZ(ppc.ps[13].PS0AsU64())} << 32) | u64{ConvertToSingleFTZ(ppc.ps[13].PS1AsU64())});
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds1(ic, UGeckoInstruction{0x1048111eu}); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds1(ic, UGeckoInstruction{0x1009011eu}); }
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds0(ic, UGeckoInstruction{0x104a115cu}); }
-  ppc.ps[14].SetPS0(LoadFrom<u64>(p[23], 0));
-  StoreTo<u64>(p[24], 0, (u64{ConvertToSingleFTZ(ppc.ps[15].PS0AsU64())} << 32) | u64{ConvertToSingleFTZ(ppc.ps[15].PS1AsU64())});
+  ppc.ps[14].SetPS0(LoadFrom<u64>(p[20], 0));
+  StoreTo<u64>(p[21], 0, (u64{ConvertToSingleFTZ(ppc.ps[15].PS0AsU64())} << 32) | u64{ConvertToSingleFTZ(ppc.ps[15].PS1AsU64())});
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds0(ic, UGeckoInstruction{0x100b015cu}); }
-  StoreTo<u64>(p[25], 0, (u64{ConvertToSingleFTZ(ppc.ps[2].PS0AsU64())} << 32) | u64{ConvertToSingleFTZ(ppc.ps[2].PS1AsU64())});
+  StoreTo<u64>(p[22], 0, (u64{ConvertToSingleFTZ(ppc.ps[2].PS0AsU64())} << 32) | u64{ConvertToSingleFTZ(ppc.ps[2].PS1AsU64())});
   { FastMMU m{ppc, c}; Inline::IC ic{ppc, m}; Inline::ps_madds1(ic, UGeckoInstruction{0x101f015eu}); }
-  ppc.ps[15].SetPS0(LoadFrom<u64>(p[26], 0));
-  StoreTo<u64>(p[27], 0, (u64{ConvertToSingleFTZ(ppc.ps[0].PS0AsU64())} << 32) | u64{ConvertToSingleFTZ(ppc.ps[0].PS1AsU64())});
-  ppc.ps[31].SetPS0(LoadFrom<u64>(p[28], 0));
+  ppc.ps[15].SetPS0(LoadFrom<u64>(p[23], 0));
+  StoreTo<u64>(p[24], 0, (u64{ConvertToSingleFTZ(ppc.ps[0].PS0AsU64())} << 32) | u64{ConvertToSingleFTZ(ppc.ps[0].PS1AsU64())});
+  ppc.ps[31].SetPS0(LoadFrom<u64>(p[25], 0));
   g1 = g1 + 0x40u;
   ppc.gpr[1] = g1;
   ppc.gpr[0] = g0;

@@ -31,6 +31,7 @@ for name,(ws,masked) in FUNKS.items():
         if op in (56,60,54,50,37,14,15): used.add((x>>16)&31)
     lines=[f'  u32 g{r} = ppc.gpr[{r}];' for r in sorted(used|{1})]
     pre=[]; ex=[]
+    zugriff=lambda: sum(1 for e in pre if e[0]!='#SET')-1  # Index in p[] des zuletzt angehängten Zugriffs
     for i,x in enumerate(w):
         op=x>>26; cyc+=1
         rd=(x>>21)&31; ra=(x>>16)&31
@@ -41,20 +42,20 @@ for name,(ws,masked) in FUNKS.items():
             ea=f'g{ra} + {d & 0xffffffff:#x}u'
             pre.append((ea,n))
             if op==56:
-                if W: ex.append(f'  {{ const u32 v = LoadFrom<u32>(p[{len(pre)-1}], 0); ppc.ps[{rd}].SetBoth(std::bit_cast<double>(ConvertToDouble(v)), 1.0); }}')
-                else: ex.append(f'  {{ const u64 v = LoadFrom<u64>(p[{len(pre)-1}], 0); ppc.ps[{rd}].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }}')
+                if W: ex.append(f'  {{ const u32 v = LoadFrom<u32>(p[{zugriff()}], 0); ppc.ps[{rd}].SetBoth(std::bit_cast<double>(ConvertToDouble(v)), 1.0); }}')
+                else: ex.append(f'  {{ const u64 v = LoadFrom<u64>(p[{zugriff()}], 0); ppc.ps[{rd}].SetBoth(std::bit_cast<double>(ConvertToDouble(u32(v >> 32))), std::bit_cast<double>(ConvertToDouble(u32(v)))); }}')
             else:
-                if W: ex.append(f'  StoreTo<u32>(p[{len(pre)-1}], 0, ConvertToSingleFTZ(ppc.ps[{rd}].PS0AsU64()));')
-                else: ex.append(f'  StoreTo<u64>(p[{len(pre)-1}], 0, (u64{{ConvertToSingleFTZ(ppc.ps[{rd}].PS0AsU64())}} << 32) | u64{{ConvertToSingleFTZ(ppc.ps[{rd}].PS1AsU64())}});')
+                if W: ex.append(f'  StoreTo<u32>(p[{zugriff()}], 0, ConvertToSingleFTZ(ppc.ps[{rd}].PS0AsU64()));')
+                else: ex.append(f'  StoreTo<u64>(p[{zugriff()}], 0, (u64{{ConvertToSingleFTZ(ppc.ps[{rd}].PS0AsU64())}} << 32) | u64{{ConvertToSingleFTZ(ppc.ps[{rd}].PS1AsU64())}});')
         elif op==54 or op==50:  # stfd / lfd
             d=sx(x&0xffff,16); ls+=1; fp+=1
             pre.append((f'g{ra} + {d & 0xffffffff:#x}u',8))
-            if op==54: ex.append(f'  StoreTo<u64>(p[{len(pre)-1}], 0, ppc.ps[{rd}].PS0AsU64());')
-            else: ex.append(f'  ppc.ps[{rd}].SetPS0(LoadFrom<u64>(p[{len(pre)-1}], 0));')
+            if op==54: ex.append(f'  StoreTo<u64>(p[{zugriff()}], 0, ppc.ps[{rd}].PS0AsU64());')
+            else: ex.append(f'  ppc.ps[{rd}].SetPS0(LoadFrom<u64>(p[{zugriff()}], 0));')
         elif op==37:  # stwu
             d=sx(x&0xffff,16); ls+=1
             pre.append((f'g{ra} + {d & 0xffffffff:#x}u',4))
-            ex.append(f'  StoreTo<u32>(p[{len(pre)-1}], 0, g{rd}); g{ra} = g{ra} + {d & 0xffffffff:#x}u;')
+            ex.append(f'  StoreTo<u32>(p[{zugriff()}], 0, g{rd}); g{ra} = g{ra} + {d & 0xffffffff:#x}u;')
             # danach gilt g1 neu: für spätere Vorprüfungen ebenfalls
             pre.append(('#SET', f'g{ra} = g{ra} + {d & 0xffffffff:#x}u;'))
         elif op==15:  # addis/lis

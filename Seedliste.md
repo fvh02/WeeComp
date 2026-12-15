@@ -22,6 +22,7 @@ Seeds per game. Files in [`seeds/`](seeds), channels in [`seeds/index.json`](see
 
 | Version | Seed | Date | Changes |
 |---|---|---|---|
+| 2.2 | [`bd6e5ce4db4b`](seeds/bd6e5ce4db4b.json) | 2026-12-15 16:05 | based on 2: shipped pipeline list, faster matrix functions, chaining after `mtmsr`, helper threads on efficiency cores |
 | 2.1 | [`daaa8776108a`](seeds/daaa8776108a.json) | 2026-12-15 09:17 | based on 2: menu videos as still images, background stripes not animated |
 
 ## All games
