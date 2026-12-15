@@ -1,6 +1,6 @@
 {
  "name": "Mario Kart Wii – race profile, native THP videos",
- "getestet": false,
+ "getestet": true,
  "spiele": [
   "RMCP01"
  ],
@@ -40,7 +40,7 @@
  },
  "ergebnis": {
   "menues_server": "main menu 146 % instead of 62 % (Linux, same build path)",
-  "apple_tv": "untested",
+  "apple_tv": "very good (test on the Apple TV 4K)",
   "datum": "2026-12-15"
  }
 }
