@@ -44,6 +44,7 @@ Missing LTO kit, Clang ≥ 23 or profile → normal kit.
 | Seed | Channel | Games | Result |
 |---|---|---|---|
 | [`d61dfa7dfaed`](seeds/d61dfa7dfaed.json) | official | [Mario Kart Wii](games/MarioKartWii.md) (RMCP01) | race 99–100 %, drops to 96 % |
+| [`108afb024d33`](seeds/108afb024d33.json) | experimental | [Mario Kart Wii](games/MarioKartWii.md) (RMCP01) | native THP videos, untested |
 | [`21c704ddbbb8`](seeds/21c704ddbbb8.json) | experimental | all games | untested |
 
 - Seed = first 12 hex digits of SHA-256 over the JSON in [`seeds/`](seeds) (sorted keys, no whitespace, without `ergebnis`)
