@@ -16,7 +16,7 @@
 | Main menu | 🟡 Working with bugs (slowed down) |
 | Singleplayer race type screen | 🟡 Working with bugs (slowed down) |
 | Grand Prix screen | 🟡 Working with bugs (slowed down) |
-| In race | 🟡 100% Speed with few slowdowns to 96% |
+| In race | 🟡 80-100% Speed with few slowdowns to 40-60% |
 | Time Trials | 🟣 Untested |
 | VS Race | 🟣 Untested |
 | Battle | 🟣 Untested |
