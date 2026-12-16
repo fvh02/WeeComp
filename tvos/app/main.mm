@@ -8,6 +8,7 @@
 #include <mach-o/dyld.h>
 #include <os/log.h>
 #include <algorithm>
+#include <atomic>
 #include <fmt/format.h>
 #include <unordered_map>
 #include <vector>
@@ -16,6 +17,7 @@
 #include <string>
 #include <thread>
 
+#include "Common/MsgHandler.h"
 #include "Common/WindowSystemInfo.h"
 #include "Core/Boot/Boot.h"
 #include "Core/BootManager.h"
@@ -92,6 +94,16 @@ struct Einstellungen
 };
 
 // Controller-Belegung bei jedem Start passend zur Einstellung schreiben
+// Dolphin-Meldungen (z. B. ASSERT „Ignore and continue?“): Ohne eigenen Handler gilt auf tvOS „Nein“ und
+// Dolphin beendet die App. Wie ein Klick auf „Ja“ in Dolphin auf dem PC: protokollieren und weitermachen.
+static std::atomic<unsigned> g_dolphin_warnungen{0};
+static bool DolphinMeldung(const char* titel, const char* text, bool, Common::MsgType)
+{
+  ++g_dolphin_warnungen;
+  os_log_error(OS_LOG_DEFAULT, "WeeComp: %{public}s: %{public}s", titel, text);
+  return true;
+}
+
 static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
 {
   const std::string cfg = user_dir + "/Config";
@@ -508,6 +520,8 @@ static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
                            msps(WiiRecompZaehler::gpu_warten_ns, l_warten),
                            prosek(WiiRecompZaehler::gpu_warten_anzahl, l_warten_n),
                            msps(WiiRecompZaehler::vertex_ns, l_vertex)];
+      if (const unsigned w = g_dolphin_warnungen.load())
+        links.text = [links.text stringByAppendingFormat:@"\n Dolphin-Warnungen %u", w];
     }
     else
     {
@@ -793,6 +807,7 @@ static void WiimotesAbgleichen()
 
   SchreibeBelegung(user_dir, einst.steuerung);
   MiisWiederherstellen();
+  Common::RegisterMsgAlertHandler(DolphinMeldung);
   WiimoteReal::NetzBrueckeSetzen(einst.steuerung == STEUERUNG_ECHT ? std::string(einst.bruecke.UTF8String) : "");
   UICommon::SetUserDirectory(user_dir);
   UICommon::Init();

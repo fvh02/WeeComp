@@ -10,7 +10,7 @@ Version `n` = stable, `n.x` = experimental based on stable `n`. Newest first.
 | | Version | Seed |
 |---|---|---|
 | Stable | 2 | [`92f003bc349b`](seeds/92f003bc349b.json) |
-| Newest experimental | 2.3 | [`be5419029410`](seeds/be5419029410.json) |
+| Newest experimental | 2.3.1 | [`5827f3909ac8`](seeds/5827f3909ac8.json) |
 
 ### Stable
 
@@ -23,7 +23,8 @@ Version `n` = stable, `n.x` = experimental based on stable `n`. Newest first.
 
 | Version | Seed | Based on | Date | Apple TV | Changes |
 |---|---|---|---|---|---|
-| 2.3 | [`be5419029410`](seeds/be5419029410.json) | 2.2 | 2026-12-15 19:41 | untested | new PGO profile recorded with the current code |
+| 2.3.1 | [`5827f3909ac8`](seeds/5827f3909ac8.json) | 2.3 | 2026-12-16 17:20 | untested | 2.3.0 crash fix |
+| 2.3 | [`be5419029410`](seeds/be5419029410.json) | 2.2 | 2026-12-15 19:41 | crashes when loading a race | new PGO profile recorded with the current code |
 | 2.2 | [`eb1cbbd2d416`](seeds/eb1cbbd2d416.json) | 2 | 2026-12-15 16:58 | untested | shipped pipeline list, faster matrix functions, chaining after `mtmsr`, helper threads on efficiency cores, menu videos as still images, background stripes not animated |
 | 2.1 | [`daaa8776108a`](seeds/daaa8776108a.json) | 2 | 2026-12-15 09:17 | untested | menu videos as still images, background stripes not animated |
 
