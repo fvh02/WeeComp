@@ -6,7 +6,7 @@
 
 | Feature | Status |
 |---|---|
-| Building IPAs | 🟣 Untested |
+| Building IPAs | 🟢 Working |
 | Pushing IPAs to AppleTV | 🟣 Untested |
 | Starting IPAs | 🟣 Untested |
 | Wrist strap screen | 🟣 Untested |

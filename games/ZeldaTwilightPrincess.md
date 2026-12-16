@@ -33,6 +33,8 @@
 
 Server: Linux x86-64, dual core, unlimited speed.
 
+Measured in speed, not FPS: when the emulation can't keep up, the whole Wii runs slower and the game goes into slow motion. Speed is emulated time divided by real time, 100 % is as fast as on a Wii, and it is comparable between games that render at 60, 30 or a changing frame rate. The speed limit is off, so values above 100 % show the headroom.
+
 | Version | Seed | Apple TV | Server |
 |---|---|---|---|
 | 1.2 | [`b99ab9a147cd`](../seeds/b99ab9a147cd.json) | untested | opening scene 162 % (min 151 %), Ordon 189 % (min 125 %); CPU thread −23 % / −24 % against 1.1 |
