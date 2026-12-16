@@ -7,206 +7,206 @@
 | Game | Status |
 |---|---|
 | Mii creation | 🔵 Work in Progress |
-| Wii Sports | 🟣 Untested |
-| [Mario Kart Wii](games/MarioKartWii.md) | [🟡 Playable (Controller)](games/MarioKartWii.md) |
-| Wii Sports Resort | 🟣 Untested |
-| New Super Mario Bros. Wii | 🟣 Untested |
-| Wii Play | 🟣 Untested |
-| Wii Fit | 🟣 Untested |
-| Wii Fit Plus | 🟣 Untested |
-| Super Smash Bros. Brawl | 🟣 Untested |
-| Super Mario Galaxy | 🟣 Untested |
-| Wii Party | 🟣 Untested |
-| Mario Party 8 | 🟣 Untested |
-| Super Mario Galaxy 2 | 🟣 Untested |
-| Just Dance 3 | 🟣 Untested |
-| Just Dance 2 | 🟣 Untested |
-| Donkey Kong Country Returns | 🟣 Untested |
-| Mario & Sonic at the Olympic Games | 🟣 Untested |
-| Just Dance 4 | 🟣 Untested |
-| Zumba Fitness | 🟣 Untested |
-| Link's Crossbow Training | 🟣 Untested |
-| Wii Play: Motion | 🟣 Untested |
-| Mario & Sonic at the Olympic Winter Games | 🟣 Untested |
-| Kirby's Epic Yarn | 🟣 Untested |
 | Animal Crossing: City Folk | 🟣 Untested |
-| Kirby's Return to Dream Land | 🟣 Untested |
-| Metroid Prime 3: Corruption | 🟣 Untested |
-| Mario Strikers Charged | 🟣 Untested |
-| Super Paper Mario | 🟣 Untested |
-| [Spectrobes Origins](games/SpectrobesOrigins.md) | [🟣 Untested](games/SpectrobesOrigins.md) |
-| [Zelda: Twilight Princess](games/ZeldaTwilightPrincess.md) | [🟣 Untested](games/ZeldaTwilightPrincess.md) |
-| Mario Party 9 | 🟣 Untested |
-| Need for Speed Undercover | 🟣 Untested |
-| Zelda: Skyward Sword | 🟣 Untested |
-| [FIFA 14 Legacy Edition](games/FIFA14LegacyEdition.md) | [🟣 Untested](games/FIFA14LegacyEdition.md) |
-| [Go Vacation](games/GoVacation.md) | [🟣 Untested](games/GoVacation.md) |
-| Wii Music | 🟣 Untested |
-| Just Dance | 🟣 Untested |
-| Michael Jackson: The Experience | 🟣 Untested |
-| Guitar Hero III: Legends of Rock | 🟣 Untested |
+| Another Code: R – A Journey into Lost Memories | 🟣 Untested |
+| Arc Rise Fantasia | 🟣 Untested |
+| Band Hero | 🟣 Untested |
+| Battalion Wars 2 | 🟣 Untested |
 | Big Brain Academy: Wii Degree | 🟣 Untested |
-| Carnival Games | 🟣 Untested |
-| Mario & Sonic at the London 2012 Olympic Games | 🟣 Untested |
-| Guitar Hero World Tour | 🟣 Untested |
-| Rayman Raving Rabbids | 🟣 Untested |
-| Lego Star Wars: The Complete Saga | 🟣 Untested |
-| Lego Indiana Jones: The Original Adventures | 🟣 Untested |
-| Lego Batman: The Videogame | 🟣 Untested |
-| Punch-Out!! | 🟣 Untested |
-| Sonic Colors | 🟣 Untested |
-| Just Dance 2014 | 🟣 Untested |
-| Just Dance 2015 | 🟣 Untested |
-| Mario Sports Mix | 🟣 Untested |
-| Mario Super Sluggers | 🟣 Untested |
-| EA Sports Active | 🟣 Untested |
-| Your Shape | 🟣 Untested |
-| Monster Hunter Tri | 🟣 Untested |
-| Xenoblade Chronicles | 🟣 Untested |
-| The Last Story | 🟣 Untested |
-| Pandora's Tower | 🟣 Untested |
-| Metroid: Other M | 🟣 Untested |
-| Metroid Prime Trilogy | 🟣 Untested |
-| Fire Emblem: Radiant Dawn | 🟣 Untested |
-| Rhythm Heaven Fever | 🟣 Untested |
-| WarioWare: Smooth Moves | 🟣 Untested |
-| Wario Land: Shake It! | 🟣 Untested |
-| Pikmin (New Play Control!) | 🟣 Untested |
-| Pikmin 2 (New Play Control!) | 🟣 Untested |
-| Excite Truck | 🟣 Untested |
-| Excitebots: Trick Racing | 🟣 Untested |
-| Sin & Punishment: Star Successor | 🟣 Untested |
-| Fortune Street | 🟣 Untested |
-| Pokémon Battle Revolution | 🟣 Untested |
-| PokéPark Wii: Pikachu's Adventure | 🟣 Untested |
-| PokéPark 2: Wonders Beyond | 🟣 Untested |
-| Super Mario All-Stars 25th Anniversary Edition | 🟣 Untested |
-| Kirby's Dream Collection | 🟣 Untested |
-| Epic Mickey | 🟣 Untested |
-| Epic Mickey 2: The Power of Two | 🟣 Untested |
-| Rayman Origins | 🟣 Untested |
-| Rabbids Go Home | 🟣 Untested |
-| Rayman Raving Rabbids 2 | 🟣 Untested |
-| Rayman Raving Rabbids: TV Party | 🟣 Untested |
+| Bleach: Shattered Blade | 🟣 Untested |
 | Boom Blox | 🟣 Untested |
 | Boom Blox Bash Party | 🟣 Untested |
-| Zack & Wiki: Quest for Barbaros' Treasure | 🟣 Untested |
-| Okami | 🟣 Untested |
-| Muramasa: The Demon Blade | 🟣 Untested |
-| Little King's Story | 🟣 Untested |
-| No More Heroes | 🟣 Untested |
-| No More Heroes 2: Desperate Struggle | 🟣 Untested |
-| MadWorld | 🟣 Untested |
-| The House of the Dead: Overkill | 🟣 Untested |
-| The House of the Dead 2 & 3 Return | 🟣 Untested |
-| Resident Evil 4: Wii Edition | 🟣 Untested |
-| Resident Evil: The Umbrella Chronicles | 🟣 Untested |
-| Resident Evil: The Darkside Chronicles | 🟣 Untested |
-| Dead Space Extraction | 🟣 Untested |
-| Silent Hill: Shattered Memories | 🟣 Untested |
-| Project Zero 2: Wii Edition | 🟣 Untested |
-| Cursed Mountain | 🟣 Untested |
-| Red Steel | 🟣 Untested |
-| Red Steel 2 | 🟣 Untested |
-| The Conduit | 🟣 Untested |
-| Conduit 2 | 🟣 Untested |
-| GoldenEye 007 | 🟣 Untested |
-| Call of Duty: Modern Warfare Reflex | 🟣 Untested |
-| Call of Duty: World at War | 🟣 Untested |
+| Bully: Scholarship Edition | 🟣 Untested |
 | Call of Duty: Black Ops | 🟣 Untested |
 | Call of Duty: Modern Warfare 3 | 🟣 Untested |
-| Medal of Honor Heroes 2 | 🟣 Untested |
+| Call of Duty: Modern Warfare Reflex | 🟣 Untested |
+| Call of Duty: World at War | 🟣 Untested |
+| Carnival Games | 🟣 Untested |
+| Cars | 🟣 Untested |
+| Castlevania Judgment | 🟣 Untested |
+| Conduit 2 | 🟣 Untested |
+| Cooking Mama: Cook Off | 🟣 Untested |
+| Cooking Mama: World Kitchen | 🟣 Untested |
+| Cursed Mountain | 🟣 Untested |
+| Dance Dance Revolution Hottest Party | 🟣 Untested |
+| de Blob | 🟣 Untested |
+| Dead Rising: Chop Till You Drop | 🟣 Untested |
+| Dead Space Extraction | 🟣 Untested |
+| Deca Sports | 🟣 Untested |
+| Disaster: Day of Crisis | 🟣 Untested |
+| Disney Infinity | 🟣 Untested |
+| DJ Hero | 🟣 Untested |
+| Donkey Kong Country Returns | 🟣 Untested |
+| Donkey Kong Jungle Beat (New Play Control!) | 🟣 Untested |
+| Dragon Ball Z: Budokai Tenkaichi 3 | 🟣 Untested |
+| Dragon Quest Swords | 🟣 Untested |
+| EA Sports Active | 🟣 Untested |
+| EA Sports Active 2 | 🟣 Untested |
+| Elebits | 🟣 Untested |
+| Endless Ocean | 🟣 Untested |
+| Endless Ocean 2: Adventures of the Deep | 🟣 Untested |
+| Epic Mickey | 🟣 Untested |
+| Epic Mickey 2: The Power of Two | 🟣 Untested |
+| Excite Truck | 🟣 Untested |
+| Excitebots: Trick Racing | 🟣 Untested |
+| FIFA 10 | 🟣 Untested |
+| FIFA 12 | 🟣 Untested |
+| [FIFA 14 Legacy Edition](games/FIFA14LegacyEdition.md) | [🟣 Untested](games/FIFA14LegacyEdition.md) |
+| Final Fantasy Crystal Chronicles: The Crystal Bearers | 🟣 Untested |
+| Final Fantasy Fables: Chocobo's Dungeon | 🟣 Untested |
+| Fire Emblem: Radiant Dawn | 🟣 Untested |
+| Fortune Street | 🟣 Untested |
 | Ghost Squad | 🟣 Untested |
-| Star Wars: The Force Unleashed | 🟣 Untested |
-| Lego Star Wars III: The Clone Wars | 🟣 Untested |
-| Lego Harry Potter: Years 1–4 | 🟣 Untested |
-| Lego Harry Potter: Years 5–7 | 🟣 Untested |
-| Lego Batman 2: DC Super Heroes | 🟣 Untested |
-| Lego Pirates of the Caribbean | 🟣 Untested |
-| Lego The Lord of the Rings | 🟣 Untested |
-| Lego Indiana Jones 2: The Adventure Continues | 🟣 Untested |
-| Lego Rock Band | 🟣 Untested |
-| Rock Band | 🟣 Untested |
-| Rock Band 2 | 🟣 Untested |
-| Rock Band 3 | 🟣 Untested |
-| The Beatles: Rock Band | 🟣 Untested |
+| Ghostbusters: The Video Game | 🟣 Untested |
+| [Go Vacation](games/GoVacation.md) | [🟣 Untested](games/GoVacation.md) |
+| GoldenEye 007 | 🟣 Untested |
+| Grand Slam Tennis | 🟣 Untested |
 | Guitar Hero 5 | 🟣 Untested |
+| Guitar Hero III: Legends of Rock | 🟣 Untested |
+| Guitar Hero World Tour | 🟣 Untested |
 | Guitar Hero: Aerosmith | 🟣 Untested |
 | Guitar Hero: Metallica | 🟣 Untested |
 | Guitar Hero: Warriors of Rock | 🟣 Untested |
-| Band Hero | 🟣 Untested |
-| DJ Hero | 🟣 Untested |
-| Dance Dance Revolution Hottest Party | 🟣 Untested |
-| Just Dance Kids | 🟣 Untested |
-| Zumba Fitness 2 | 🟣 Untested |
-| EA Sports Active 2 | 🟣 Untested |
-| Cooking Mama: Cook Off | 🟣 Untested |
-| Cooking Mama: World Kitchen | 🟣 Untested |
-| Deca Sports | 🟣 Untested |
-| Grand Slam Tennis | 🟣 Untested |
-| Top Spin 3 | 🟣 Untested |
-| Tiger Woods PGA Tour 10 | 🟣 Untested |
-| FIFA 10 | 🟣 Untested |
-| FIFA 12 | 🟣 Untested |
-| Pro Evolution Soccer 2009 | 🟣 Untested |
-| Pro Evolution Soccer 2011 | 🟣 Untested |
-| NBA Jam | 🟣 Untested |
-| WWE SmackDown vs. Raw 2010 | 🟣 Untested |
-| Shaun White Snowboarding: Road Trip | 🟣 Untested |
-| Skate It | 🟣 Untested |
-| Mario Power Tennis (New Play Control!) | 🟣 Untested |
-| Donkey Kong Jungle Beat (New Play Control!) | 🟣 Untested |
-| Sonic and the Secret Rings | 🟣 Untested |
-| Sonic and the Black Knight | 🟣 Untested |
-| Sonic Unleashed | 🟣 Untested |
-| Sonic Riders: Zero Gravity | 🟣 Untested |
-| Sonic & Sega All-Stars Racing | 🟣 Untested |
-| Super Monkey Ball: Banana Blitz | 🟣 Untested |
-| Samba de Amigo | 🟣 Untested |
-| Sega Superstars Tennis | 🟣 Untested |
-| Tatsunoko vs. Capcom: Ultimate All-Stars | 🟣 Untested |
-| Soulcalibur Legends | 🟣 Untested |
-| Dragon Ball Z: Budokai Tenkaichi 3 | 🟣 Untested |
-| Naruto: Clash of Ninja Revolution | 🟣 Untested |
-| Bleach: Shattered Blade | 🟣 Untested |
-| Mortal Kombat: Armageddon | 🟣 Untested |
-| Castlevania Judgment | 🟣 Untested |
-| Tales of Symphonia: Dawn of the New World | 🟣 Untested |
-| Final Fantasy Crystal Chronicles: The Crystal Bearers | 🟣 Untested |
-| Final Fantasy Fables: Chocobo's Dungeon | 🟣 Untested |
-| Dragon Quest Swords | 🟣 Untested |
-| Arc Rise Fantasia | 🟣 Untested |
+| Harry Potter and the Half-Blood Prince | 🟣 Untested |
 | Harvest Moon: Tree of Tranquility | 🟣 Untested |
-| Rune Factory: Frontier | 🟣 Untested |
-| Endless Ocean | 🟣 Untested |
-| Endless Ocean 2: Adventures of the Deep | 🟣 Untested |
-| Another Code: R – A Journey into Lost Memories | 🟣 Untested |
-| Trauma Center: Second Opinion | 🟣 Untested |
-| Disaster: Day of Crisis | 🟣 Untested |
-| Battalion Wars 2 | 🟣 Untested |
-| Elebits | 🟣 Untested |
-| Spore Hero | 🟣 Untested |
+| Just Dance | 🟣 Untested |
+| Just Dance 2 | 🟣 Untested |
+| Just Dance 2014 | 🟣 Untested |
+| Just Dance 2015 | 🟣 Untested |
+| Just Dance 3 | 🟣 Untested |
+| Just Dance 4 | 🟣 Untested |
+| Just Dance Kids | 🟣 Untested |
+| Kirby's Dream Collection | 🟣 Untested |
+| Kirby's Epic Yarn | 🟣 Untested |
+| Kirby's Return to Dream Land | 🟣 Untested |
+| Kororinpa: Marble Mania | 🟣 Untested |
+| Lego Batman 2: DC Super Heroes | 🟣 Untested |
+| Lego Batman: The Videogame | 🟣 Untested |
+| Lego Harry Potter: Years 1–4 | 🟣 Untested |
+| Lego Harry Potter: Years 5–7 | 🟣 Untested |
+| Lego Indiana Jones 2: The Adventure Continues | 🟣 Untested |
+| Lego Indiana Jones: The Original Adventures | 🟣 Untested |
+| Lego Pirates of the Caribbean | 🟣 Untested |
+| Lego Rock Band | 🟣 Untested |
+| Lego Star Wars III: The Clone Wars | 🟣 Untested |
+| Lego Star Wars: The Complete Saga | 🟣 Untested |
+| Lego The Lord of the Rings | 🟣 Untested |
+| Link's Crossbow Training | 🟣 Untested |
+| Little King's Story | 🟣 Untested |
+| MadWorld | 🟣 Untested |
+| Manhunt 2 | 🟣 Untested |
+| Mario & Sonic at the London 2012 Olympic Games | 🟣 Untested |
+| Mario & Sonic at the Olympic Games | 🟣 Untested |
+| Mario & Sonic at the Olympic Winter Games | 🟣 Untested |
+| [Mario Kart Wii](games/MarioKartWii.md) | [🟡 Playable (Controller)](games/MarioKartWii.md) |
+| [Mario Party 8](games/MarioParty8.md) | [🟣 Untested](games/MarioParty8.md) |
+| [Mario Party 9](games/MarioParty9.md) | [🟣 Untested](games/MarioParty9.md) |
+| Mario Power Tennis (New Play Control!) | 🟣 Untested |
+| Mario Sports Mix | 🟣 Untested |
+| Mario Strikers Charged | 🟣 Untested |
+| Mario Super Sluggers | 🟣 Untested |
+| Medal of Honor Heroes 2 | 🟣 Untested |
+| Metal Slug Anthology | 🟣 Untested |
+| Metroid Prime 3: Corruption | 🟣 Untested |
+| Metroid Prime Trilogy | 🟣 Untested |
+| Metroid: Other M | 🟣 Untested |
+| Michael Jackson: The Experience | 🟣 Untested |
+| Monster Hunter Tri | 🟣 Untested |
+| Mortal Kombat: Armageddon | 🟣 Untested |
+| Muramasa: The Demon Blade | 🟣 Untested |
 | MySims | 🟣 Untested |
-| MySims Kingdom | 🟣 Untested |
 | MySims Agents | 🟣 Untested |
-| de Blob | 🟣 Untested |
-| Ghostbusters: The Video Game | 🟣 Untested |
-| Prince of Persia: The Forgotten Sands | 🟣 Untested |
-| Spider-Man: Shattered Dimensions | 🟣 Untested |
+| MySims Kingdom | 🟣 Untested |
+| Naruto: Clash of Ninja Revolution | 🟣 Untested |
+| NBA Jam | 🟣 Untested |
+| [Need for Speed Undercover](games/NeedForSpeedUndercover.md) | [🟣 Untested](games/NeedForSpeedUndercover.md) |
 | Need for Speed: Hot Pursuit | 🟣 Untested |
 | Need for Speed: Nitro | 🟣 Untested |
-| Cars | 🟣 Untested |
-| Toy Story 3 | 🟣 Untested |
-| Harry Potter and the Half-Blood Prince | 🟣 Untested |
-| Bully: Scholarship Edition | 🟣 Untested |
-| Dead Rising: Chop Till You Drop | 🟣 Untested |
-| Manhunt 2 | 🟣 Untested |
-| Scarface: The World Is Yours | 🟣 Untested |
-| Tetris Party Deluxe | 🟣 Untested |
-| Kororinpa: Marble Mania | 🟣 Untested |
-| Metal Slug Anthology | 🟣 Untested |
-| Sengoku Basara: Samurai Heroes | 🟣 Untested |
-| Skylanders: Spyro's Adventure | 🟣 Untested |
-| Skylanders: Giants | 🟣 Untested |
-| Disney Infinity | 🟣 Untested |
+| New Super Mario Bros. Wii | 🟣 Untested |
 | NiGHTS: Journey of Dreams | 🟣 Untested |
+| No More Heroes | 🟣 Untested |
+| No More Heroes 2: Desperate Struggle | 🟣 Untested |
+| Okami | 🟣 Untested |
+| Pandora's Tower | 🟣 Untested |
+| Pikmin (New Play Control!) | 🟣 Untested |
+| Pikmin 2 (New Play Control!) | 🟣 Untested |
+| Pokémon Battle Revolution | 🟣 Untested |
+| PokéPark 2: Wonders Beyond | 🟣 Untested |
+| PokéPark Wii: Pikachu's Adventure | 🟣 Untested |
+| Prince of Persia: The Forgotten Sands | 🟣 Untested |
+| Pro Evolution Soccer 2009 | 🟣 Untested |
+| Pro Evolution Soccer 2011 | 🟣 Untested |
+| Project Zero 2: Wii Edition | 🟣 Untested |
+| Punch-Out!! | 🟣 Untested |
+| Rabbids Go Home | 🟣 Untested |
+| Rayman Origins | 🟣 Untested |
+| Rayman Raving Rabbids | 🟣 Untested |
+| Rayman Raving Rabbids 2 | 🟣 Untested |
+| Rayman Raving Rabbids: TV Party | 🟣 Untested |
+| Red Steel | 🟣 Untested |
+| Red Steel 2 | 🟣 Untested |
+| Resident Evil 4: Wii Edition | 🟣 Untested |
+| Resident Evil: The Darkside Chronicles | 🟣 Untested |
+| Resident Evil: The Umbrella Chronicles | 🟣 Untested |
+| Rhythm Heaven Fever | 🟣 Untested |
+| Rock Band | 🟣 Untested |
+| Rock Band 2 | 🟣 Untested |
+| Rock Band 3 | 🟣 Untested |
+| Rune Factory: Frontier | 🟣 Untested |
+| Samba de Amigo | 🟣 Untested |
+| Scarface: The World Is Yours | 🟣 Untested |
+| Sega Superstars Tennis | 🟣 Untested |
+| Sengoku Basara: Samurai Heroes | 🟣 Untested |
+| Shaun White Snowboarding: Road Trip | 🟣 Untested |
+| Silent Hill: Shattered Memories | 🟣 Untested |
+| Sin & Punishment: Star Successor | 🟣 Untested |
+| Skate It | 🟣 Untested |
+| Skylanders: Giants | 🟣 Untested |
+| Skylanders: Spyro's Adventure | 🟣 Untested |
+| Sonic & Sega All-Stars Racing | 🟣 Untested |
+| Sonic and the Black Knight | 🟣 Untested |
+| Sonic and the Secret Rings | 🟣 Untested |
+| Sonic Colors | 🟣 Untested |
+| Sonic Riders: Zero Gravity | 🟣 Untested |
+| Sonic Unleashed | 🟣 Untested |
+| Soulcalibur Legends | 🟣 Untested |
+| [Spectrobes Origins](games/SpectrobesOrigins.md) | [🟣 Untested](games/SpectrobesOrigins.md) |
+| Spider-Man: Shattered Dimensions | 🟣 Untested |
+| Spore Hero | 🟣 Untested |
+| Star Wars: The Force Unleashed | 🟣 Untested |
+| Super Mario All-Stars 25th Anniversary Edition | 🟣 Untested |
+| Super Mario Galaxy | 🟣 Untested |
+| Super Mario Galaxy 2 | 🟣 Untested |
+| Super Monkey Ball: Banana Blitz | 🟣 Untested |
+| Super Paper Mario | 🟣 Untested |
+| Super Smash Bros. Brawl | 🟣 Untested |
+| Tales of Symphonia: Dawn of the New World | 🟣 Untested |
+| Tatsunoko vs. Capcom: Ultimate All-Stars | 🟣 Untested |
+| Tetris Party Deluxe | 🟣 Untested |
+| The Beatles: Rock Band | 🟣 Untested |
+| The Conduit | 🟣 Untested |
+| The House of the Dead 2 & 3 Return | 🟣 Untested |
+| The House of the Dead: Overkill | 🟣 Untested |
+| The Last Story | 🟣 Untested |
+| Tiger Woods PGA Tour 10 | 🟣 Untested |
+| Top Spin 3 | 🟣 Untested |
+| Toy Story 3 | 🟣 Untested |
+| Trauma Center: Second Opinion | 🟣 Untested |
+| Wario Land: Shake It! | 🟣 Untested |
+| WarioWare: Smooth Moves | 🟣 Untested |
+| Wii Fit | 🟣 Untested |
+| Wii Fit Plus | 🟣 Untested |
+| Wii Music | 🟣 Untested |
+| Wii Party | 🟣 Untested |
+| Wii Play | 🟣 Untested |
+| Wii Play: Motion | 🟣 Untested |
+| Wii Sports | 🟣 Untested |
+| Wii Sports Resort | 🟣 Untested |
+| WWE SmackDown vs. Raw 2010 | 🟣 Untested |
+| Xenoblade Chronicles | 🟣 Untested |
+| Your Shape | 🟣 Untested |
+| Zack & Wiki: Quest for Barbaros' Treasure | 🟣 Untested |
+| [Zelda: Skyward Sword](games/ZeldaSkywardSword.md) | [🟣 Untested](games/ZeldaSkywardSword.md) |
+| [Zelda: Twilight Princess](games/ZeldaTwilightPrincess.md) | [🟣 Untested](games/ZeldaTwilightPrincess.md) |
+| Zumba Fitness | 🟣 Untested |
+| Zumba Fitness 2 | 🟣 Untested |
