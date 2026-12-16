@@ -31,3 +31,15 @@
 | Options and data | 🟣 Untested |
 | Unlock screens | 🟣 Untested |
 | Saving | 🟣 Untested |
+
+## Seed measurements
+
+Server: Linux x86-64, dual core, unlimited speed.
+
+| Version | Seed | Apple TV | Server |
+|---|---|---|---|
+| 2.3 | [`be5419029410`](../seeds/be5419029410.json) | untested | race 119 % (88 % on 2.2), lowest drop 96–100 % (72–74 %), CPU thread −26 %; main menu 339 % (284 %); race type selection 285 % (229 %) |
+| 2.2 | [`eb1cbbd2d416`](../seeds/eb1cbbd2d416.json) | untested | race: first 88 % (84 % on 2), warm 88 % (85 %), lowest drop 73 % (54 %) |
+| 2.1 | [`daaa8776108a`](../seeds/daaa8776108a.json) | untested | – |
+| 2 | [`92f003bc349b`](../seeds/92f003bc349b.json) | very good | main menu 146 % (62 % before) |
+| 1 | [`d61dfa7dfaed`](../seeds/d61dfa7dfaed.json) | race 99–100 %, short drops to 96 %; menus 66–100 %; 2 players freeze after character selection | – |

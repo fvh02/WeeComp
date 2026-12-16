@@ -47,4 +47,5 @@ Version `n` = stable, `n.x` = experimental based on stable `n`. Newest first.
 
 | Version | Seed | Date | Apple TV | Changes |
 |---|---|---|---|---|
+| 1.1 | [`ced924f7b7dc`](seeds/ced924f7b7dc.json) | 2026-12-16 11:20 | untested | faster matrix functions, chaining after `mtmsr`, helper threads on efficiency cores, PGO profile recorded with the current code |
 | 1 | [`21c704ddbbb8`](seeds/21c704ddbbb8.json) | 2026-12-14 13:01 | untested | LTO kit and race PGO profile from Mario Kart Wii |

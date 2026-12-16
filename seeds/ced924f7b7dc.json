@@ -1,0 +1,45 @@
+{
+ "name": "All games – switches and PGO profile from the current code (experimental)",
+ "getestet": false,
+ "bausatz": {
+  "art": "lto",
+  "id": "lto-aaa2aafd7636"
+ },
+ "clang_min": 23,
+ "profil": {
+  "datei": "rmcp-1622547b71ee.profdata",
+  "sha256": "1622547b71ee59e95cdcb888c4dcc9456ba9a0e9357cfdf453751e05f796eaae",
+  "aufnahme": {
+   "build": "WeeComp Dolphin (Linux x86-64, -fprofile-generate) with the translated Mario Kart code of this build path",
+   "cpu": "CachedInterpreter + AOT, dual core, switches of this seed on",
+   "szenen": [
+    "race on Luigi Circuit: two drives (90 s and 60 s) with a random driver, unlimited speed"
+   ],
+   "zusammenfuehren": "llvm-profdata merge",
+   "hinweis": "race only; the old profile was recorded with different code and barely matched"
+  }
+ },
+ "app": {
+  "cpu": "CachedInterpreter + AOT",
+  "dual_core": true,
+  "grafik": "Metal",
+  "fastmem": false,
+  "shader": "load cached shaders before starting, no asynchronous ubershaders",
+  "threads": "QoS user-interactive for CPU and video threads, helper threads utility (efficiency cores)",
+  "aufloesung": "1x",
+  "controller": "controller n = player n",
+  "leistungsanzeige": "off / short / detailed",
+  "matrix": "PSMTXCopy/Concat/MultVec on a fast path if the SDK code matches",
+  "verkettung": "chain after blocks ending without a branch (mtmsr etc.)"
+ },
+ "ergebnis": {
+  "hinweis": "based on 21c704ddbbb8 with the switches of be5419029410; runtime part of the profile helps every game, game part only Mario Kart",
+  "apple_tv": "untested",
+  "datum": "2026-12-16"
+ },
+ "umgebung": {
+  "WIIRECOMP_NATIV": "1",
+  "WIIRECOMP_KETTE_ENDE": "1",
+  "WIIRECOMP_NEBEN": "1"
+ }
+}

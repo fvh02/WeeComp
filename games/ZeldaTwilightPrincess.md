@@ -28,3 +28,12 @@
 | Title screen | 🟣 Untested |
 | Saving | 🟣 Untested |
 | 2 players | 🟣 Untested |
+
+## Seed measurements
+
+Server: Linux x86-64, dual core, unlimited speed.
+
+| Version | Seed | Apple TV | Server |
+|---|---|---|---|
+| 1.2 | [`b99ab9a147cd`](../seeds/b99ab9a147cd.json) | untested | opening scene 162 % (min 151 %), Ordon 189 % (min 125 %); CPU thread −23 % / −24 % against 1.1 |
+| 1.1 | [`f1d9c3644f10`](../seeds/f1d9c3644f10.json) | untested | opening scene 125 % (min 94 %), Ordon 142 % (min 115 %); without switches 123 % / 142 % |
