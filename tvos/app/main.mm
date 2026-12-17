@@ -210,7 +210,20 @@ NSString* SpielPfad(void)
   self = [super initWithStyle:UITableViewStyleGrouped];
   _e = Einstellungen::Laden();
   self.title = SpielName();
+#if !TARGET_OS_TV
+  // iPhone/iPad: keine Menü-Taste wie auf der Siri Remote
+  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Spielen"
+                                                                            style:UIBarButtonItemStyleDone
+                                                                           target:self
+                                                                           action:@selector(spielen)];
+#endif
   return self;
+}
+
+- (void)spielen
+{
+  _e.Speichern();
+  [self dismissViewControllerAnimated:YES completion:self.fertig];
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView*)tableView
@@ -732,6 +745,10 @@ static void WiimotesAbgleichen()
     return;
   _start = [[StartBild alloc] initWithFrame:self.view.bounds];
   [self.view addSubview:_start];
+#if !TARGET_OS_TV
+  // iPhone/iPad: Antippen öffnet die Einstellungen (wie A auf dem Controller)
+  [_start addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(startbildAngetippt)]];
+#endif
   CGRect ziel = _start.balken.frame;
   ziel.size.width = 0;
   [UIView animateWithDuration:3.0 delay:0 options:UIViewAnimationOptionCurveLinear
@@ -759,6 +776,11 @@ static void WiimotesAbgleichen()
     }
   }
   [super pressesBegan:presses withEvent:event];
+}
+
+- (void)startbildAngetippt
+{
+  [self startbildSchliessen:YES];
 }
 
 - (void)startbildSchliessen:(BOOL)einstellungen

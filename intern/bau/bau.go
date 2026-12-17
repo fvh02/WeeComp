@@ -48,6 +48,17 @@ type Auftrag struct {
 	Seed      string // gewünschter Seed (Hash oder Anfang); leer = empfohlener Seed des Spiels
 	MitSpiel  bool   // Spiel in die IPA packen
 	Jobs      int
+	Plattform string // "" oder "tvos" = Apple TV, "ios" = iPhone und iPad
+}
+
+func (a Auftrag) iOS() bool { return a.Plattform == "ios" }
+
+// kitName: Bausatz-Ordner der Plattform (bausatz, bausatz-lto bzw. bausatz-ios, bausatz-ios-lto)
+func kitName(a Auftrag, name string) string {
+	if a.iOS() {
+		return strings.Replace(name, "bausatz", "bausatz-ios", 1)
+	}
+	return name
 }
 
 // Ereignis: Fortschritt für die Oberfläche
@@ -130,7 +141,7 @@ func seedBausatz(ctx context.Context, id string, a *Auftrag) (*Bausatz, *seed.Se
 	}
 	grund := ""
 	if s.Bausatz.Art == "lto" {
-		kit, err := BausatzLaden("bausatz-lto")
+		kit, err := BausatzLaden(kitName(*a, "bausatz-lto"))
 		switch {
 		case err != nil:
 			grund = "LTO kit missing"
@@ -157,7 +168,7 @@ func seedBausatz(ctx context.Context, id string, a *Auftrag) (*Bausatz, *seed.Se
 			return kit, s, hinweis, nil
 		}
 	}
-	kit, err := BausatzLaden("bausatz")
+	kit, err := BausatzLaden(kitName(*a, "bausatz"))
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -227,14 +238,21 @@ func Ausfuehren(ctx context.Context, a Auftrag, melden func(Ereignis)) (ipa stri
 		melden(Ereignis{Schritt: s, Anteil: anteil, Text: fmt.Sprintf(f, x...)})
 	}
 	if !SDKGueltig(a.SDK) {
+		if a.iOS() {
+			return "", errors.New("iOS SDK missing")
+		}
 		return "", errors.New("tvOS SDK missing")
 	}
 	// Signierung vor dem stundenlangen Kompilieren prüfen, nicht erst beim Packen
 	if a.Profil == "" {
 		return "", errors.New("provisioning profile missing")
 	}
-	if _, err := ProfilLesen(a.Profil); err != nil {
+	if pr, err := ProfilLesen(a.Profil); err != nil {
 		return "", fmt.Errorf("provisioning profile: %v", err)
+	} else if a.iOS() && !pr.IOS {
+		return "", errors.New("provisioning profile is not for iOS")
+	} else if !a.iOS() && !pr.TVOS {
+		return "", errors.New("provisioning profile is not for tvOS")
 	}
 	if a.P12 == "" {
 		return "", errors.New("certificate (.p12) missing")
@@ -404,7 +422,11 @@ func Ausfuehren(ctx context.Context, a Auftrag, melden func(Ereignis)) (ipa stri
 	var startbild image.Image
 	if cov, err := CoverLaden(ctx, id); err == nil {
 		vorn := symbol.MitWeeComp(symbol.Vorderseite(cov))
-		bilder = symbol.Bilder(vorn)
+		if a.iOS() {
+			bilder = symbol.IOSBilder(vorn)
+		} else {
+			bilder = symbol.Bilder(vorn)
+		}
 		startbild = symbol.Startbild(vorn)
 		m(5, 1, "GameTDB")
 	} else {
@@ -462,9 +484,14 @@ func packen(ctx context.Context, a Auftrag, kit *Bausatz, id, name, bin string, 
 	info["CFBundleIdentifier"] = bid
 	info["CFBundleDisplayName"] = anzeigename(name)
 	info["CFBundleVersion"] = time.Now().Format("200601021504")
-	info["DTPlatformName"] = "appletvos"
+	if a.iOS() {
+		info["DTPlatformName"] = "iphoneos"
+		info["DTSDKName"] = "iphoneos27.2"
+	} else {
+		info["DTPlatformName"] = "appletvos"
+		info["DTSDKName"] = "appletvos27.2"
+	}
 	info["DTPlatformVersion"] = "27.2"
-	info["DTSDKName"] = "appletvos27.2"
 	info["UILaunchScreen"] = map[string]any{}
 	info["UIUserInterfaceStyle"] = "Dark"
 	info["WRSteuerung"] = a.Steuerung
@@ -473,7 +500,19 @@ func packen(ctx context.Context, a Auftrag, kit *Bausatz, id, name, bin string, 
 	if len(kit.Umgebung) > 0 {
 		info["WRUmgebung"] = kit.Umgebung
 	}
-	if bilder != nil {
+	if bilder != nil && a.iOS() {
+		// iPhone/iPad: lose App-Symbole statt eines Assets.car
+		for n, b := range bilder {
+			if f, err := os.Create(filepath.Join(app, n)); err == nil {
+				png.Encode(f, b)
+				f.Close()
+			}
+		}
+		info["CFBundleIcons"] = map[string]any{"CFBundlePrimaryIcon": map[string]any{
+			"CFBundleIconFiles": []string{"AppIcon60x60"}}}
+		info["CFBundleIcons~ipad"] = map[string]any{"CFBundlePrimaryIcon": map[string]any{
+			"CFBundleIconFiles": []string{"AppIcon60x60", "AppIcon76x76", "AppIcon83.5x83.5"}}}
+	} else if bilder != nil {
 		v, err := os.ReadFile(filepath.Join(kit.Ordner, "vorlage.car"))
 		if err == nil {
 			if c, err := car.Ersetzen(v, bilder); err == nil {

@@ -327,3 +327,17 @@ func logoEntfernen(z *image.NRGBA, r image.Rectangle, grund color.NRGBA) (image.
 	}
 	return logo.Add(r.Min), true
 }
+
+// IOSBilder: App-Symbole für iPhone und iPad (lose PNGs, CFBundleIconFiles)
+func IOSBilder(vorn image.Image) map[string]image.Image {
+	m := map[string]image.Image{}
+	for name, n := range map[string]int{
+		"AppIcon60x60@2x.png":          120,
+		"AppIcon60x60@3x.png":          180,
+		"AppIcon76x76@2x~ipad.png":     152,
+		"AppIcon83.5x83.5@2x~ipad.png": 167,
+	} {
+		m[name] = ueber(hinten(vorn, n, n), huelle(vorn, n, n, 0.86))
+	}
+	return m
+}
