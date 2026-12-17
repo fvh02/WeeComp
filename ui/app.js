@@ -214,6 +214,8 @@ function einrichtung() {
   wertSetzen("z-profil", w.profil ? `${w.profil.name} · ${w.profil.appid}` : "Missing", !!w.profil);
   wertSetzen("z-p12", w.p12 ? w.p12.split(/[\\/]/).pop() : "Missing", !!w.p12);
   wertSetzen("z-ausgabe", e.ausgabe, true);
+  wertSetzen("z-miis", w.miis ? w.miis.split(/[\\/]/).pop() : "None", true);
+  $("#miis-loeschen").disabled = !w.miis;
   for (const was of ["llvm", "rcodesign", "sdk"]) {
     const z = was === "llvm" ? "z-clang" : "z-" + was;
     const b = $("#" + z + " .balken");
@@ -259,6 +261,7 @@ for (const b of document.querySelectorAll("[data-waehlen]")) b.onclick = async (
 for (const b of document.querySelectorAll("[data-laden]")) b.onclick = async () => { await api("laden", {was: b.dataset.laden}); laden(); };
 $("#jobs").onchange = e => api("einstellung", {jobs: Number(e.target.value) || 0});
 $("#schluessel").onchange = async e => { const r = await api("einstellung", {schluessel: e.target.value}); e.target.value = ""; laden(); };
+$("#miis-loeschen").onclick = async () => { await api("einstellung", {miis: ""}); laden(); };
 $("#schluessel-loeschen").onclick = async () => { await api("einstellung", {schluessel: ""}); laden(); };
 $("#p12pass").onchange = e => { api("einstellung", {p12pass: e.target.value}); e.target.value = ""; laden(); };
 

@@ -204,7 +204,7 @@ NSString* DbPfad()
   return [caches stringByAppendingPathComponent:@"Dolphin/Wii/shared2/menu/FaceLib/RFL_DB.dat"];
 }
 
-// Alle Plätze: aus der Datei, sonst aus der Sicherung
+// Alle Plätze: aus der Datei, sonst aus der Sicherung, sonst aus der mitgegebenen Datenbank
 std::vector<MiiDaten> Laden()
 {
   std::vector<MiiDaten> plaetze(PLAETZE, MiiDaten{});
@@ -215,6 +215,10 @@ std::vector<MiiDaten> Laden()
   NSData* sicherung = [NSUserDefaults.standardUserDefaults dataForKey:@"miis"];
   if (!quelle && sicherung.length == PLAETZE * MII_GROESSE)
     quelle = static_cast<const uint8_t*>(sicherung.bytes);
+  // Beim Bauen mitgegebene Mii-Datenbank des Nutzers (miis.dat im Bundle), nur solange noch nichts da ist
+  NSData* mitgegeben = quelle ? nil : [NSData dataWithContentsOfFile:[NSBundle.mainBundle pathForResource:@"miis" ofType:@"dat"]];
+  if (mitgegeben.length >= 4 + PLAETZE * MII_GROESSE && !std::memcmp(mitgegeben.bytes, "RNOD", 4))
+    quelle = static_cast<const uint8_t*>(mitgegeben.bytes) + 4;
   if (quelle)
     for (size_t i = 0; i < PLAETZE; ++i)
       std::memcpy(plaetze[i].data(), quelle + i * MII_GROESSE, MII_GROESSE);
@@ -976,6 +980,7 @@ void MiisWiederherstellen(void)
 {
   // Caches geleert, Sicherung vorhanden: Datenbank neu schreiben, bevor das Spiel sie liest
   if (![[NSFileManager defaultManager] fileExistsAtPath:DbPfad()] &&
-      [NSUserDefaults.standardUserDefaults dataForKey:@"miis"])
+      ([NSUserDefaults.standardUserDefaults dataForKey:@"miis"] ||
+       [NSBundle.mainBundle pathForResource:@"miis" ofType:@"dat"]))
     Speichern(Laden());
 }

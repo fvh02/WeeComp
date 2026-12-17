@@ -10,7 +10,6 @@
 | Animal Crossing: City Folk | 🟣 Untested |
 | Another Code: R – A Journey into Lost Memories | 🟣 Untested |
 | Arc Rise Fantasia | 🟣 Untested |
-| Band Hero | 🟣 Untested |
 | Battalion Wars 2 | 🟣 Untested |
 | Big Brain Academy: Wii Degree | 🟣 Untested |
 | Bleach: Shattered Blade | 🟣 Untested |
@@ -34,8 +33,6 @@
 | Dead Space Extraction | 🟣 Untested |
 | Deca Sports | 🟣 Untested |
 | Disaster: Day of Crisis | 🟣 Untested |
-| Disney Infinity | 🟣 Untested |
-| DJ Hero | 🟣 Untested |
 | Donkey Kong Country Returns | 🟣 Untested |
 | Donkey Kong Jungle Beat (New Play Control!) | 🟣 Untested |
 | Dragon Ball Z: Budokai Tenkaichi 3 | 🟣 Untested |
@@ -61,12 +58,6 @@
 | [Go Vacation](games/GoVacation.md) | [🟣 Untested](games/GoVacation.md) |
 | GoldenEye 007 | 🟣 Untested |
 | Grand Slam Tennis | 🟣 Untested |
-| Guitar Hero 5 | 🟣 Untested |
-| Guitar Hero III: Legends of Rock | 🟣 Untested |
-| Guitar Hero World Tour | 🟣 Untested |
-| Guitar Hero: Aerosmith | 🟣 Untested |
-| Guitar Hero: Metallica | 🟣 Untested |
-| Guitar Hero: Warriors of Rock | 🟣 Untested |
 | Harry Potter and the Half-Blood Prince | 🟣 Untested |
 | Harvest Moon: Tree of Tranquility | 🟣 Untested |
 | Just Dance | 🟣 Untested |
@@ -80,17 +71,16 @@
 | Kirby's Epic Yarn | 🟣 Untested |
 | Kirby's Return to Dream Land | 🟣 Untested |
 | Kororinpa: Marble Mania | 🟣 Untested |
-| Lego Batman 2: DC Super Heroes | 🟣 Untested |
-| Lego Batman: The Videogame | 🟣 Untested |
-| Lego Harry Potter: Years 1–4 | 🟣 Untested |
-| Lego Harry Potter: Years 5–7 | 🟣 Untested |
+| [Lego Batman 2: DC Super Heroes](games/LegoBatman2.md) | [🟣 Untested](games/LegoBatman2.md) |
+| [Lego Batman: The Videogame](games/LegoBatman.md) | [🟣 Untested](games/LegoBatman.md) |
+| [Lego Harry Potter: Years 1–4](games/LegoHarryPotterYears1-4.md) | [🟣 Untested](games/LegoHarryPotterYears1-4.md) |
+| [Lego Harry Potter: Years 5–7](games/LegoHarryPotterYears5-7.md) | [🟣 Untested](games/LegoHarryPotterYears5-7.md) |
 | Lego Indiana Jones 2: The Adventure Continues | 🟣 Untested |
 | Lego Indiana Jones: The Original Adventures | 🟣 Untested |
 | Lego Pirates of the Caribbean | 🟣 Untested |
-| Lego Rock Band | 🟣 Untested |
 | Lego Star Wars III: The Clone Wars | 🟣 Untested |
-| Lego Star Wars: The Complete Saga | 🟣 Untested |
-| Lego The Lord of the Rings | 🟣 Untested |
+| [Lego Star Wars: The Complete Saga](games/LegoStarWarsTheCompleteSaga.md) | [🟣 Untested](games/LegoStarWarsTheCompleteSaga.md) |
+| [Lego The Lord of the Rings](games/LegoTheLordOfTheRings.md) | [🟣 Untested](games/LegoTheLordOfTheRings.md) |
 | Link's Crossbow Training | 🟣 Untested |
 | Little King's Story | 🟣 Untested |
 | MadWorld | 🟣 Untested |
@@ -149,9 +139,6 @@
 | Resident Evil: The Darkside Chronicles | 🟣 Untested |
 | Resident Evil: The Umbrella Chronicles | 🟣 Untested |
 | Rhythm Heaven Fever | 🟣 Untested |
-| Rock Band | 🟣 Untested |
-| Rock Band 2 | 🟣 Untested |
-| Rock Band 3 | 🟣 Untested |
 | Rune Factory: Frontier | 🟣 Untested |
 | Samba de Amigo | 🟣 Untested |
 | Scarface: The World Is Yours | 🟣 Untested |
@@ -161,8 +148,6 @@
 | Silent Hill: Shattered Memories | 🟣 Untested |
 | Sin & Punishment: Star Successor | 🟣 Untested |
 | Skate It | 🟣 Untested |
-| Skylanders: Giants | 🟣 Untested |
-| Skylanders: Spyro's Adventure | 🟣 Untested |
 | Sonic & Sega All-Stars Racing | 🟣 Untested |
 | Sonic and the Black Knight | 🟣 Untested |
 | Sonic and the Secret Rings | 🟣 Untested |
@@ -176,14 +161,13 @@
 | Star Wars: The Force Unleashed | 🟣 Untested |
 | Super Mario All-Stars 25th Anniversary Edition | 🟣 Untested |
 | Super Mario Galaxy | 🟣 Untested |
-| Super Mario Galaxy 2 | 🟣 Untested |
+| [Super Mario Galaxy 2](games/SuperMarioGalaxy2.md) | [🟣 Untested](games/SuperMarioGalaxy2.md) |
 | Super Monkey Ball: Banana Blitz | 🟣 Untested |
 | Super Paper Mario | 🟣 Untested |
 | Super Smash Bros. Brawl | 🟣 Untested |
 | Tales of Symphonia: Dawn of the New World | 🟣 Untested |
 | Tatsunoko vs. Capcom: Ultimate All-Stars | 🟣 Untested |
 | Tetris Party Deluxe | 🟣 Untested |
-| The Beatles: Rock Band | 🟣 Untested |
 | The Conduit | 🟣 Untested |
 | The House of the Dead 2 & 3 Return | 🟣 Untested |
 | The House of the Dead: Overkill | 🟣 Untested |
@@ -194,8 +178,6 @@
 | Trauma Center: Second Opinion | 🟣 Untested |
 | Wario Land: Shake It! | 🟣 Untested |
 | WarioWare: Smooth Moves | 🟣 Untested |
-| Wii Fit | 🟣 Untested |
-| Wii Fit Plus | 🟣 Untested |
 | Wii Music | 🟣 Untested |
 | Wii Party | 🟣 Untested |
 | Wii Play | 🟣 Untested |
@@ -204,9 +186,25 @@
 | Wii Sports Resort | 🟣 Untested |
 | WWE SmackDown vs. Raw 2010 | 🟣 Untested |
 | Xenoblade Chronicles | 🟣 Untested |
-| Your Shape | 🟣 Untested |
 | Zack & Wiki: Quest for Barbaros' Treasure | 🟣 Untested |
 | [Zelda: Skyward Sword](games/ZeldaSkywardSword.md) | [🟣 Untested](games/ZeldaSkywardSword.md) |
 | [Zelda: Twilight Princess](games/ZeldaTwilightPrincess.md) | [🟣 Untested](games/ZeldaTwilightPrincess.md) |
 | Zumba Fitness | 🟣 Untested |
 | Zumba Fitness 2 | 🟣 Untested |
+
+## Archived
+
+Need real Wii Remotes through the bridge (Balance Board, Wii Remote instruments).
+
+| Game | Status |
+|---|---|
+| Band Hero | 🟣 Untested |
+| DJ Hero | 🟣 Untested |
+| Guitar Hero 5 | 🟣 Untested |
+| Guitar Hero III: Legends of Rock | 🟣 Untested |
+| Guitar Hero World Tour | 🟣 Untested |
+| Guitar Hero: Aerosmith | 🟣 Untested |
+| Guitar Hero: Metallica | 🟣 Untested |
+| Guitar Hero: Warriors of Rock | 🟣 Untested |
+| Wii Fit | 🟣 Untested |
+| Wii Fit Plus | 🟣 Untested |

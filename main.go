@@ -80,7 +80,7 @@ func befehlszeile(args []string) int {
 		clang = bau.ClangSuchen()
 	}
 	a := bau.Auftrag{Spiel: args[0], Ausgabe: e.Ausgabe, SDK: e.SDK, Clang: clang, Rcodesign: bau.RcodesignSuchen(),
-		Profil: e.Profil, P12: e.P12, P12Pass: e.P12Pass, Steuerung: st, Seed: wunsch, MitSpiel: e.MitSpiel, Jobs: e.Jobs}
+		Profil: e.Profil, P12: e.P12, P12Pass: e.P12Pass, Steuerung: st, Seed: wunsch, MitSpiel: e.MitSpiel, Jobs: e.Jobs, Miis: e.Miis}
 	letzter := -1
 	ipa, err := bau.Ausfuehren(context.Background(), a, func(ev bau.Ereignis) {
 		if ev.Schritt != letzter || ev.Anteil >= 1 {

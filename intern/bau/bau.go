@@ -47,6 +47,7 @@ type Auftrag struct {
 	Steuerung string // gc | wiimote | seitlich; leer = aus dem Seed
 	Seed      string // gewünschter Seed (Hash oder Anfang); leer = empfohlener Seed des Spiels
 	MitSpiel  bool   // Spiel in die IPA packen
+	Miis      string // RFL_DB.dat des Nutzers (leer = keine); die App übernimmt sie beim ersten Start
 	Jobs      int
 }
 
@@ -188,6 +189,9 @@ func SpielInfo(pfad string) (*Info, error) {
 	return &Info{a.ID, a.Name, st.Size()}, nil
 }
 
+// GameTDB ist manchmal sehr langsam; ohne Limit hängt der ganze Build am Cover
+var coverClient = &http.Client{Timeout: 90 * time.Second}
+
 // CoverLaden: GameTDB, ganze Hülle in hoher Auflösung bevorzugt; Ergebnis im Datenordner zwischengespeichert
 func CoverLaden(ctx context.Context, id string) (image.Image, error) {
 	cache := filepath.Join(Datenordner(), "cover", id+".png")
@@ -201,7 +205,7 @@ func CoverLaden(ctx context.Context, id string) (image.Image, error) {
 			url := fmt.Sprintf("https://art.gametdb.com/wii/%s/%s/%s.png", art, sprache, id)
 			req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
 			req.Header.Set("User-Agent", "WeeComp")
-			r, err := http.DefaultClient.Do(req)
+			r, err := coverClient.Do(req)
 			if err != nil {
 				return nil, err
 			}
@@ -448,6 +452,14 @@ func packen(ctx context.Context, a Auftrag, kit *Bausatz, id, name, bin string, 
 	ent := prof.Entitlements
 	ent["application-identifier"] = prof.Team + "." + bid
 	dateiKopieren(a.Profil, filepath.Join(app, "embedded.mobileprovision"), 0o644)
+	if a.Miis != "" {
+		if err := MiiDatenbankPruefen(a.Miis); err != nil {
+			return "", err
+		}
+		if err := dateiKopieren(a.Miis, filepath.Join(app, "miis.dat"), 0o644); err != nil {
+			return "", err
+		}
+	}
 	if kit.Pipelines != "" {
 		if err := dateiKopieren(kit.Pipelines, filepath.Join(app, id+".uidcache"), 0o644); err != nil {
 			return "", err
@@ -639,4 +651,22 @@ func anzeigename(n string) string {
 func dateiname(n string) string {
 	r := strings.NewReplacer("/", "-", "\\", "-", ":", "-", "*", "", "?", "", "\"", "", "<", "", ">", "", "|", "")
 	return strings.TrimSpace(r.Replace(n))
+}
+
+// MiiDatenbankPruefen: RFL_DB.dat einer Wii oder aus Dolphin (Wii/shared2/menu/FaceLib/RFL_DB.dat)
+func MiiDatenbankPruefen(pfad string) error {
+	f, err := os.Open(pfad)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	kopf := make([]byte, 4)
+	if _, err := io.ReadFull(f, kopf); err != nil || string(kopf) != "RNOD" || st.Size() < 4+100*0x4A {
+		return errors.New("not a Mii database (RFL_DB.dat)")
+	}
+	return nil
 }

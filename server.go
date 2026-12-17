@@ -80,6 +80,7 @@ func werkzeugZustand() map[string]any {
 		z["profil"] = map[string]any{"name": p.Name, "appid": p.AppID, "team": p.Team, "tvos": p.TVOS, "pfad": e.Profil}
 	}
 	z["p12"] = e.P12
+	z["miis"] = e.Miis
 	_, err := bau.BausatzLaden("bausatz")
 	z["bausatz"] = err == nil
 	z["laden"] = ladenLaeuft
@@ -204,6 +205,10 @@ func serverStarten() (string, error) {
 				einst.MitSpiel, _ = v.(bool)
 			case "p12pass":
 				einst.P12Pass, _ = v.(string)
+			case "miis":
+				if t, _ := v.(string); t == "" {
+					einst.Miis = ""
+				}
 			case "schluessel":
 				t, _ := v.(string)
 				t = strings.ToLower(strings.Join(strings.Fields(t), ""))
@@ -254,6 +259,8 @@ func serverStarten() (string, error) {
 			pfad, err = dialog.File().Title("Certificate").Filter("Certificate", "cer", "p12", "pfx").Load()
 		case "ausgabe":
 			pfad, err = dialog.Directory().Title("Output folder").Browse()
+		case "miis":
+			pfad, err = dialog.File().Title("Mii database").Filter("Mii database", "dat").Load()
 		case "clang":
 			pfad, err = dialog.File().Title("clang++").Load()
 		}
@@ -295,6 +302,13 @@ func serverStarten() (string, error) {
 				pfad, einst.P12Pass = p, ""
 			}
 			einst.P12 = pfad
+		case "miis":
+			if err := bau.MiiDatenbankPruefen(pfad); err != nil {
+				einstMu.Unlock()
+				http.Error(w, err.Error(), 400)
+				return
+			}
+			einst.Miis = pfad
 		case "ausgabe":
 			einst.Ausgabe = pfad
 		case "clang":
@@ -468,7 +482,7 @@ func bauenStarten(pfad, steuerung string) error {
 		}
 	}
 	a := bau.Auftrag{Spiel: pfad, Ausgabe: e.Ausgabe, SDK: e.SDK, Clang: clang, Rcodesign: bau.RcodesignSuchen(),
-		Profil: e.Profil, P12: e.P12, P12Pass: e.P12Pass, Steuerung: steuerung, Seed: wunsch, MitSpiel: e.MitSpiel, Jobs: e.Jobs}
+		Profil: e.Profil, P12: e.P12, P12Pass: e.P12Pass, Steuerung: steuerung, Seed: wunsch, MitSpiel: e.MitSpiel, Jobs: e.Jobs, Miis: e.Miis}
 	ctx, stop := context.WithCancel(context.Background())
 	auftragStop, auftragSpiel, letzte = stop, pfad, nil
 	go func() {

@@ -32,6 +32,7 @@ type Einstellungen struct {
 	Seeds      map[string]string `json:"seeds"`     // Spiel-ID → gewünschter Seed (leer = empfohlen)
 	MitSpiel   bool              `json:"mitSpiel"`
 	Schluessel string            `json:"schluessel,omitempty"` // Disc-Schlüssel (hex), nur für ISO/WBFS
+	Miis       string            `json:"miis,omitempty"`       // RFL_DB.dat des Nutzers, kommt in jede IPA
 }
 
 var (
