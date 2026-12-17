@@ -48,7 +48,7 @@ func main() {
 		fmt.Println(h)
 		return
 	}
-	// Befehlszeile: weecomp --bauen <spiel> [gc|wiimote|seitlich|echt] [--seed <hash>]
+	// Befehlszeile: weecomp --bauen <spiel> [gc|wiimote|seitlich|echt] [--seed <hash>] [--ios]
 	if len(os.Args) >= 3 && os.Args[1] == "--bauen" {
 		os.Exit(befehlszeile(os.Args[2:]))
 	}
@@ -66,8 +66,11 @@ func main() {
 
 func befehlszeile(args []string) int {
 	st, wunsch := "", "" // leer: aus dem Seed
+	plattform := ""      // --ios: iPhone und iPad
 	for i := 1; i < len(args); i++ {
-		if args[i] == "--seed" && i+1 < len(args) {
+		if args[i] == "--ios" {
+			plattform = "ios"
+		} else if args[i] == "--seed" && i+1 < len(args) {
 			wunsch = args[i+1]
 			i++
 		} else {
@@ -79,8 +82,13 @@ func befehlszeile(args []string) int {
 	if clang == "" {
 		clang = bau.ClangSuchen()
 	}
-	a := bau.Auftrag{Spiel: args[0], Ausgabe: e.Ausgabe, SDK: e.SDK, Clang: clang, Rcodesign: bau.RcodesignSuchen(),
-		Profil: e.Profil, P12: e.P12, P12Pass: e.P12Pass, Steuerung: st, Seed: wunsch, MitSpiel: e.MitSpiel, Jobs: e.Jobs, Miis: e.Miis}
+	sdk, profil := e.SDK, e.Profil
+	if plattform == "ios" {
+		sdk, profil = e.SDKIOS, e.ProfilIOS
+	}
+	a := bau.Auftrag{Spiel: args[0], Ausgabe: e.Ausgabe, SDK: sdk, Clang: clang, Rcodesign: bau.RcodesignSuchen(),
+		Profil: profil, P12: e.P12, P12Pass: e.P12Pass, Steuerung: st, Seed: wunsch, MitSpiel: e.MitSpiel, Jobs: e.Jobs,
+		Miis: e.Miis, Plattform: plattform}
 	letzter := -1
 	ipa, err := bau.Ausfuehren(context.Background(), a, func(ev bau.Ereignis) {
 		if ev.Schritt != letzter || ev.Anteil >= 1 {

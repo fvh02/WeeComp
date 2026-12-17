@@ -23,6 +23,8 @@ type Einstellungen struct {
 	SDK        string            `json:"sdk"`
 	Clang      string            `json:"clang"`
 	Profil     string            `json:"profil"`
+	SDKIOS     string            `json:"sdkIOS,omitempty"`    // iPhoneOS.sdk
+	ProfilIOS  string            `json:"profilIOS,omitempty"` // Entwicklungsprofil für iPhone und iPad
 	P12        string            `json:"p12"`
 	P12Pass    string            `json:"p12pass"`
 	Ausgabe    string            `json:"ausgabe"`

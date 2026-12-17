@@ -397,7 +397,9 @@ UIColor* FarbeVon(MiiFarbtabelle t, int i)
   self = [super initWithFrame:frame];
   _bild = [[UIImageView alloc] initWithFrame:self.contentView.bounds];
   _bild.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+#if TARGET_OS_TV
   _bild.adjustsImageWhenAncestorFocused = YES;
+#endif
   _bild.backgroundColor = [UIColor colorWithWhite:0.25 alpha:1];
   [self.contentView addSubview:_bild];
   return self;

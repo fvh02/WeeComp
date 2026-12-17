@@ -10,7 +10,8 @@ R = pathlib.Path(__file__).resolve().parent.parent
 B = R / os.environ.get("WR_B", "build/tvos-bausatz")
 LTO = "lto" in B.name  # privater Bausatz: Profil und LTO bleiben in den Befehlen
 D = R / "extern/dolphin"
-SDK = "/sdk/AppleTVOS.sdk"
+SDK = os.environ.get("WR_SDK", "/sdk/AppleTVOS.sdk")
+PLATTFORM = os.environ.get("WR_PLATTFORM", "tvos")
 aus = pathlib.Path(sys.argv[1]).resolve()
 if aus.exists():
     shutil.rmtree(aus)
@@ -81,7 +82,7 @@ flags = [f.replace(PGO_PFAD, "{PROFIL}") for f in flags]
 shutil.copytree(D / "Data/Sys", aus / "Sys",
                 ignore=shutil.ignore_patterns("Themes", "Resources/Flags*", "wiitdb-*.txt"))
 shutil.copy2(R / "runtime/InterpInline.namen", aus / "InterpInline.namen")
-shutil.copy2(R / "tvos/app/Info.plist", aus / "Info.plist")
+shutil.copy2(R / ("tvos/app/Info-ios.plist" if PLATTFORM == "ios" else "tvos/app/Info.plist"), aus / "Info.plist")
 shutil.copy2(R / "werkzeuge/vorlage.car", aus / "vorlage.car")
 # Kennung: Hash über Befehle und alle Bibliotheken (ein Seed nennt den Bausatz, mit dem er gebaut wurde)
 h = hashlib.sha256(json.dumps([flags, argumente, eingaben]).encode())
@@ -92,7 +93,8 @@ for f in sorted((aus / "lib").iterdir()):
             h.update(stueck)
 art = "lto" if LTO else "normal"
 (aus / "bausatz.json").write_text(json.dumps({
-    "version": 1, "art": art, "id": f"{art}-{h.hexdigest()[:12]}", "lto": LTO,
+    "version": 1, "art": art, "id": f"{art}-{h.hexdigest()[:12]}" if PLATTFORM == "tvos" else f"{PLATTFORM}-{art}-{h.hexdigest()[:12]}",
+    "plattform": PLATTFORM, "lto": LTO,
     "compile": flags, "link": argumente, "eingaben": eingaben}, indent=1, ensure_ascii=False))
 groesse = sum(f.stat().st_size for f in aus.rglob("*") if f.is_file())
 print(f"Bausatz: {aus}  {groesse >> 20} MB, {len(eingaben)} Bibliotheken")

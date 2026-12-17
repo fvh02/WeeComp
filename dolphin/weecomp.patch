@@ -12,7 +12,7 @@ index 72539ef..190a2c8 100644
    foreach(flag IN LISTS target_flags)
      # all warning flags start with "/W" or "/w" or "-W" or "-w"
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f0bbf03..c4d3a26 100644
+index f0bbf03..dd04c09 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -645,7 +645,7 @@ if(ENABLE_VULKAN)
@@ -20,7 +20,7 @@ index f0bbf03..c4d3a26 100644
  endif()
  
 -if(NOT (WIN32 AND _M_ARM_64))
-+if(NOT (WIN32 AND _M_ARM_64) AND NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++if(NOT (WIN32 AND _M_ARM_64) AND NOT CMAKE_SYSTEM_NAME MATCHES "^(tvOS|iOS)$")
    # OpenGL is available on all platforms except windows-arm64
    add_definitions(-DHAS_OPENGL)
  endif()
@@ -29,7 +29,7 @@ index f0bbf03..c4d3a26 100644
  endif()
  
 -if(NOT ANDROID)
-+if(NOT ANDROID AND NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++if(NOT ANDROID AND NOT CMAKE_SYSTEM_NAME MATCHES "^(tvOS|iOS)$")
    dolphin_find_optional_system_library(LibUSB Externals/libusb)
    add_definitions(-D__LIBUSB__)
  endif()
@@ -38,12 +38,23 @@ index f0bbf03..c4d3a26 100644
  dolphin_find_optional_system_library(CURL Externals/curl)
  
 -if(NOT ANDROID)
-+if(NOT ANDROID AND NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++if(NOT ANDROID AND NOT CMAKE_SYSTEM_NAME MATCHES "^(tvOS|iOS)$")
    dolphin_find_optional_system_library(HIDAPI Externals/hidapi)
  endif()
  
+diff --git a/Externals/implot/CMakeLists.txt b/Externals/implot/CMakeLists.txt
+index 6bd593f..3f8b47e 100644
+--- a/Externals/implot/CMakeLists.txt
++++ b/Externals/implot/CMakeLists.txt
+@@ -23,5 +23,5 @@ target_link_libraries(implot
+ # https://github.com/epezent/implot/pull/565
+ target_compile_options(implot PRIVATE
+   $<$<CXX_COMPILER_ID:MSVC>:/FI${CMAKE_CURRENT_SOURCE_DIR}/implot_isnan_fix.h>
+-  $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-include ${CMAKE_CURRENT_SOURCE_DIR}/implot_isnan_fix.h>
++  "$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/implot_isnan_fix.h>"
+ )
 diff --git a/Source/Core/AudioCommon/AudioCommon.cpp b/Source/Core/AudioCommon/AudioCommon.cpp
-index 6560f41..4c67e1b 100644
+index 6560f41..fb0dbf1 100644
 --- a/Source/Core/AudioCommon/AudioCommon.cpp
 +++ b/Source/Core/AudioCommon/AudioCommon.cpp
 @@ -9,6 +9,13 @@
@@ -53,7 +64,7 @@ index 6560f41..4c67e1b 100644
 +#if defined(__APPLE__)
 +#include <TargetConditionals.h>
 +#endif
-+#if defined(__APPLE__) && TARGET_OS_TV
++#if defined(__APPLE__) && TARGET_OS_IPHONE
 +#include "Core/WiiRecomp/tvos/AudioUnitStream.h"
 +#define WIIRECOMP_AUDIOUNIT 1
 +#endif
@@ -91,14 +102,14 @@ index 6560f41..4c67e1b 100644
      backends.emplace_back(BACKEND_CUBEB);
    if (OpenALStream::IsValid())
 diff --git a/Source/Core/AudioCommon/CMakeLists.txt b/Source/Core/AudioCommon/CMakeLists.txt
-index b98f1b3..a44bc4f 100644
+index b98f1b3..e0a7e84 100644
 --- a/Source/Core/AudioCommon/CMakeLists.txt
 +++ b/Source/Core/AudioCommon/CMakeLists.txt
 @@ -15,6 +15,15 @@ add_library(audiocommon
    WaveFile.h
  )
  
-+if(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++if(CMAKE_SYSTEM_NAME MATCHES "^(tvOS|iOS)$")
 +  # WiiRecomp: Tonausgang über RemoteIO
 +  target_sources(audiocommon PRIVATE
 +    ../Core/WiiRecomp/tvos/AudioUnitStream.h
@@ -111,7 +122,7 @@ index b98f1b3..a44bc4f 100644
    message(STATUS "Cubeb found, enabling Cubeb sound backend")
    target_sources(audiocommon PRIVATE
 diff --git a/Source/Core/CMakeLists.txt b/Source/Core/CMakeLists.txt
-index 3349637..8278629 100644
+index 3349637..ed7a750 100644
 --- a/Source/Core/CMakeLists.txt
 +++ b/Source/Core/CMakeLists.txt
 @@ -108,3 +108,10 @@ if (APPLE AND ENABLE_QT)
@@ -120,13 +131,13 @@ index 3349637..8278629 100644
  endif()
 +
 +# WiiRecomp
-+if(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++if(CMAKE_SYSTEM_NAME MATCHES "^(tvOS|iOS)$")
 +  add_subdirectory(WiiRecompTvOS)
 +else()
 +  add_subdirectory(WiiRecompGen)
 +endif()
 diff --git a/Source/Core/Common/CMakeLists.txt b/Source/Core/Common/CMakeLists.txt
-index 1526eed..1d134dc 100644
+index 1526eed..3d9b727 100644
 --- a/Source/Core/Common/CMakeLists.txt
 +++ b/Source/Core/Common/CMakeLists.txt
 @@ -319,7 +319,7 @@ if(WIN32)
@@ -134,12 +145,12 @@ index 1526eed..1d134dc 100644
      WindowsRegistry.cpp
    )
 -elseif(APPLE)
-+elseif(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++elseif(APPLE AND NOT CMAKE_SYSTEM_NAME MATCHES "^(tvOS|iOS)$")
    target_sources(common PRIVATE
      GL/GLInterface/AGL.h
      GL/GLInterface/AGL.mm
 diff --git a/Source/Core/Common/FileUtil.cpp b/Source/Core/Common/FileUtil.cpp
-index 50d6b03..c447ef2 100644
+index 50d6b03..6804042 100644
 --- a/Source/Core/Common/FileUtil.cpp
 +++ b/Source/Core/Common/FileUtil.cpp
 @@ -44,6 +44,7 @@
@@ -166,7 +177,7 @@ index 50d6b03..c447ef2 100644
    std::string sys_directory;
  
 -#if defined(__APPLE__)
-+#if defined(__APPLE__) && TARGET_OS_TV
++#if defined(__APPLE__) && TARGET_OS_IPHONE
 +  // WiiRecomp: tvOS-Bundles sind flach, Sys liegt direkt im Bundle
 +  sys_directory = GetBundleDirectory() + DIR_SEP SYS_FOLDER_NAME DIR_SEP;
 +#elif defined(__APPLE__)
@@ -174,7 +185,7 @@ index 50d6b03..c447ef2 100644
  #elif defined ANDROID
    sys_directory = s_android_sys_directory + DIR_SEP;
 diff --git a/Source/Core/Common/FilesystemWatcher.cpp b/Source/Core/Common/FilesystemWatcher.cpp
-index 9497023..9ee7c98 100644
+index 9497023..f3b5548 100644
 --- a/Source/Core/Common/FilesystemWatcher.cpp
 +++ b/Source/Core/Common/FilesystemWatcher.cpp
 @@ -3,6 +3,28 @@
@@ -184,7 +195,7 @@ index 9497023..9ee7c98 100644
 +#if defined(__APPLE__)
 +#include <TargetConditionals.h>
 +#endif
-+#if defined(__APPLE__) && TARGET_OS_TV
++#if defined(__APPLE__) && TARGET_OS_IPHONE
 +// WiiRecomp: tvOS hat keine Dateiüberwachung (FSEvents) – Watcher tut nichts
 +namespace wtr
 +{
@@ -210,7 +221,7 @@ index 9497023..9ee7c98 100644
    m_watched_paths.erase(path);
  }
  }  // namespace Common
-+#endif  // TARGET_OS_TV
++#endif  // TARGET_OS_IPHONE
 diff --git a/Source/Core/Common/GL/GLContext.cpp b/Source/Core/Common/GL/GLContext.cpp
 index eef6896..d847211 100644
 --- a/Source/Core/Common/GL/GLContext.cpp
@@ -235,7 +246,7 @@ index eef6896..d847211 100644
      context = std::make_unique<GLContextAGL>();
  #endif
 diff --git a/Source/Core/Common/MemoryUtil.cpp b/Source/Core/Common/MemoryUtil.cpp
-index 0d66890..91a7c38 100644
+index 0d66890..bf3d8d0 100644
 --- a/Source/Core/Common/MemoryUtil.cpp
 +++ b/Source/Core/Common/MemoryUtil.cpp
 @@ -3,6 +3,10 @@
@@ -254,7 +265,7 @@ index 0d66890..91a7c38 100644
  #include <stdio.h>
  #include <sys/mman.h>
 -#if defined(_M_ARM_64) && defined(__APPLE__)
-+#if defined(_M_ARM_64) && defined(__APPLE__) && !TARGET_OS_TV
++#if defined(_M_ARM_64) && defined(__APPLE__) && !TARGET_OS_IPHONE
  #include <pthread.h>
  #endif
  #if defined __APPLE__ || defined __FreeBSD__ || defined __OpenBSD__ || defined __NetBSD__
@@ -263,7 +274,7 @@ index 0d66890..91a7c38 100644
  void JITPageWriteEnableExecuteDisable()
  {
 -#if defined(_M_ARM_64) && defined(__APPLE__)
-+#if defined(_M_ARM_64) && defined(__APPLE__) && !TARGET_OS_TV
++#if defined(_M_ARM_64) && defined(__APPLE__) && !TARGET_OS_IPHONE
    if (JITPageWriteNestCounter() == 0)
    {
      pthread_jit_write_protect_np(0);
@@ -272,12 +283,12 @@ index 0d66890..91a7c38 100644
      PanicAlertFmt("JITPageWriteNestCounter() underflowed");
  
 -#if defined(_M_ARM_64) && defined(__APPLE__)
-+#if defined(_M_ARM_64) && defined(__APPLE__) && !TARGET_OS_TV
++#if defined(_M_ARM_64) && defined(__APPLE__) && !TARGET_OS_IPHONE
    if (JITPageWriteNestCounter() == 0)
    {
      pthread_jit_write_protect_np(1);
 diff --git a/Source/Core/Common/Thread.cpp b/Source/Core/Common/Thread.cpp
-index 8f8f691..f979760 100644
+index 8f8f691..0d3922c 100644
 --- a/Source/Core/Common/Thread.cpp
 +++ b/Source/Core/Common/Thread.cpp
 @@ -3,6 +3,9 @@
@@ -330,7 +341,7 @@ index 8f8f691..f979760 100644
  {
  #ifdef __APPLE__
    pthread_setname_np(name);
-+#if TARGET_OS_TV
++#if TARGET_OS_IPHONE
 +  // WiiRecomp: Emulations-Threads mit höchster Priorität, damit tvOS sie auf den Performance-Kernen hält
 +  if (std::string_view(name) == "CPU thread" || std::string_view(name) == "CPU-GPU thread" ||
 +      std::string_view(name) == "Video thread")
@@ -358,7 +369,7 @@ index 8f8f691..f979760 100644
  #ifdef USE_VTUNE
    // VTune uses OS thread names by default but probably supports longer names when set via its own
 diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
-index 93102fa..24d7eaf 100644
+index 93102fa..d62cc89 100644
 --- a/Source/Core/Core/CMakeLists.txt
 +++ b/Source/Core/Core/CMakeLists.txt
 @@ -542,6 +542,14 @@ add_library(core
@@ -390,12 +401,12 @@ index 93102fa..24d7eaf 100644
  )
  
 +# WiiRecomp: tvOS ohne OpenGL- und Software-Backend
-+if(NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++if(NOT CMAKE_SYSTEM_NAME MATCHES "^(tvOS|iOS)$")
 +  target_link_libraries(core PUBLIC videoogl videosoftware)
 +endif()
 +
 +# WiiRecomp: echte Wiimotes über eine Bluetooth-Brücke im Netz
-+if(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++if(CMAKE_SYSTEM_NAME MATCHES "^(tvOS|iOS)$")
 +  target_sources(core PRIVATE
 +    WiiRecomp/tvos/WiimoteNetz.cpp
 +    WiiRecomp/tvos/WiimoteNetz.h
@@ -477,7 +488,7 @@ index 8f2dff9..487a5cb 100644
  
    while (m_scan_thread_running.IsSet())
 diff --git a/Source/Core/Core/MemTools.cpp b/Source/Core/Core/MemTools.cpp
-index a7919fb..c8405b3 100644
+index a7919fb..85e04a9 100644
 --- a/Source/Core/Core/MemTools.cpp
 +++ b/Source/Core/Core/MemTools.cpp
 @@ -22,6 +22,13 @@
@@ -486,7 +497,7 @@ index a7919fb..c8405b3 100644
  #endif
 +#if defined(__APPLE__)
 +#include <TargetConditionals.h>
-+#if TARGET_OS_TV
++#if TARGET_OS_IPHONE
 +#define USE_SIGACTION_ON_APPLE  // WiiRecomp: kein Mach-Exception-Port auf tvOS
 +#define WIIRECOMP_NO_FAULT_HANDLER  // ohne Fastmem nicht nötig
 +#endif
@@ -930,14 +941,14 @@ index 51c3fff..baa91f3 100644
 +  set_source_files_properties(${WIIRECOMP_GEN_SOURCES} PROPERTIES COMPILE_OPTIONS "-O2;-w;-gline-tables-only")
 +endif()
 diff --git a/Source/Core/InputCommon/CMakeLists.txt b/Source/Core/InputCommon/CMakeLists.txt
-index 5cc6b66..8dcaf8d 100644
+index 5cc6b66..777b30b 100644
 --- a/Source/Core/InputCommon/CMakeLists.txt
 +++ b/Source/Core/InputCommon/CMakeLists.txt
 @@ -108,6 +108,15 @@ if(WIN32)
      ControllerInterface/ForceFeedback/ForceFeedbackDevice.cpp
      ControllerInterface/ForceFeedback/ForceFeedbackDevice.h
    )
-+elseif(APPLE AND CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++elseif(APPLE AND CMAKE_SYSTEM_NAME MATCHES "^(tvOS|iOS)$")
 +  # WiiRecomp: GameController-Framework
 +  target_sources(inputcommon PRIVATE
 +    ../Core/WiiRecomp/tvos/GCController.h
@@ -983,7 +994,7 @@ index 20fd517..d98628e 100644
    m_input_backends.emplace_back(ciface::Quartz::CreateInputBackend(this));
  #endif
 diff --git a/Source/Core/InputCommon/ControllerInterface/ControllerInterface.h b/Source/Core/InputCommon/ControllerInterface/ControllerInterface.h
-index 8f7f4ba..9c84c55 100644
+index 8f7f4ba..0f5778f 100644
 --- a/Source/Core/InputCommon/ControllerInterface/ControllerInterface.h
 +++ b/Source/Core/InputCommon/ControllerInterface/ControllerInterface.h
 @@ -23,8 +23,13 @@
@@ -991,7 +1002,7 @@ index 8f7f4ba..9c84c55 100644
  #endif
  #if defined(__APPLE__)
 +#include <TargetConditionals.h>
-+#if TARGET_OS_TV
++#if TARGET_OS_IPHONE
 +#define CIFACE_USE_GCCONTROLLER  // WiiRecomp: tvOS
 +#else
  #define CIFACE_USE_OSX
@@ -1065,7 +1076,7 @@ index ce0ddb3..b495c3a 100644
      return;
    if (tokens[0] == "PRESS" || tokens[0] == "RELEASE")
 diff --git a/Source/Core/InputCommon/GCAdapter.cpp b/Source/Core/InputCommon/GCAdapter.cpp
-index dbffc4d..9abae08 100644
+index dbffc4d..7f42668 100644
 --- a/Source/Core/InputCommon/GCAdapter.cpp
 +++ b/Source/Core/InputCommon/GCAdapter.cpp
 @@ -3,7 +3,13 @@
@@ -1076,7 +1087,7 @@ index dbffc4d..9abae08 100644
 +#if defined(__APPLE__)
 +#include <TargetConditionals.h>
 +#endif
-+#if defined(__APPLE__) && TARGET_OS_TV
++#if defined(__APPLE__) && TARGET_OS_IPHONE
 +#define GCADAPTER_USE_LIBUSB_IMPLEMENTATION false
 +#define GCADAPTER_USE_ANDROID_IMPLEMENTATION false
 +#elif !defined(ANDROID)
@@ -1119,12 +1130,12 @@ index 51e0798..f8bf30d 100644
    if (inhibit)
    {
 diff --git a/Source/Core/VideoBackends/CMakeLists.txt b/Source/Core/VideoBackends/CMakeLists.txt
-index 9d20d6d..0c5bdb8 100644
+index 9d20d6d..f7733a0 100644
 --- a/Source/Core/VideoBackends/CMakeLists.txt
 +++ b/Source/Core/VideoBackends/CMakeLists.txt
 @@ -1,6 +1,8 @@
 -add_subdirectory(OGL)
-+if(NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
++if(NOT CMAKE_SYSTEM_NAME MATCHES "^(tvOS|iOS)$")
 +  add_subdirectory(OGL)
 +  add_subdirectory(Software)
 +endif()
@@ -1303,7 +1314,7 @@ index 1752c82..935475f 100644
  
  #include <vector>
 diff --git a/Source/Core/VideoBackends/Metal/MTLUtil.mm b/Source/Core/VideoBackends/Metal/MTLUtil.mm
-index 9298c5b..2bf43b2 100644
+index 9298c5b..4f14638 100644
 --- a/Source/Core/VideoBackends/Metal/MTLUtil.mm
 +++ b/Source/Core/VideoBackends/Metal/MTLUtil.mm
 @@ -15,6 +15,7 @@
@@ -1344,7 +1355,7 @@ index 9298c5b..2bf43b2 100644
  #if TARGET_OS_OSX
    options.platform = spirv_cross::CompilerMSL::Options::macOS;
 -#elif TARGET_OS_IOS
-+#elif TARGET_OS_IOS || TARGET_OS_TV
++#elif TARGET_OS_IOS || TARGET_OS_IPHONE
    options.platform = spirv_cross::CompilerMSL::Options::iOS;
    // Otherwise SPIRV-Cross will try to compile subgroup ops to quad ops instead
    // (And crash because there's no quad_min or quad_max)
@@ -1801,7 +1812,7 @@ index 0000000..49e091b
 +#define WIIRECOMP_VTX_FORMAT(low, high, g0, g1, g2)                                               \
 +  {{low, high, g0, g1, g2}, &VertexLoaderAOT::Laufen<VertexLoaderAOT::Schluessel{low, high, g0, g1, g2}>}
 diff --git a/Source/Core/VideoCommon/VertexLoaderBase.cpp b/Source/Core/VideoCommon/VertexLoaderBase.cpp
-index 98eb651..1de77a6 100644
+index 98eb651..ed15e4b 100644
 --- a/Source/Core/VideoCommon/VertexLoaderBase.cpp
 +++ b/Source/Core/VideoCommon/VertexLoaderBase.cpp
 @@ -3,6 +3,10 @@
@@ -1829,7 +1840,7 @@ index 98eb651..1de77a6 100644
  
 +  // WiiRecomp (gx-alpha): Formate aufzeichnen; vorab übersetzte Lader statt des Software-Laders
 +  VertexLoaderAOT::Aufzeichnen(vtx_desc, vtx_attr);
-+#if defined(__APPLE__) && TARGET_OS_TV
++#if defined(__APPLE__) && TARGET_OS_IPHONE
 +  // WiiRecomp: tvOS erlaubt keinen zur Laufzeit erzeugten Code
 +  if (auto vorab = VertexLoaderAOT::Erzeugen(vtx_desc, vtx_attr))
 +    return vorab;

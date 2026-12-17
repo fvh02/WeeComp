@@ -19,6 +19,7 @@ type Profil struct {
 	Entitlements map[string]any
 	Ablauf       time.Time
 	TVOS         bool
+	IOS          bool
 }
 
 // ProfilLesen: eingebettete Plist aus der CMS-Hülle der .mobileprovision
@@ -79,6 +80,9 @@ func profilAus(d []byte) (*Profil, error) {
 	for _, x := range p.Platform {
 		if x == "tvOS" {
 			pr.TVOS = true
+		}
+		if x == "iOS" {
+			pr.IOS = true
 		}
 	}
 	return pr, nil
