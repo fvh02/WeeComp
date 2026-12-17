@@ -47,6 +47,12 @@ Version `n` = stable, `n.x` = experimental based on stable `n`. Newest first.
 
 ## All games
 
+### Stable
+
+| Version | Seed | Date | Apple TV | Changes |
+|---|---|---|---|---|
+| **2** (current) | [`504f897bfe40`](seeds/504f897bfe40.json) | 2026-12-17 09:50 | untested | build path of Mario Kart Wii 2 (LTO kit, race PGO profile, native THP videos) for every game |
+
 ### Experimental
 
 | Version | Seed | Date | Apple TV | Changes |

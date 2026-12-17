@@ -8,6 +8,7 @@
 #include <mach-o/dyld.h>
 #include <os/log.h>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <fmt/format.h>
 #include <unordered_map>
@@ -513,6 +514,21 @@ static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
     auto msps = [&](u64 jetzt, u64 vorher) { return (jetzt - vorher) / 1e6 / sek; };
     auto prosek = [&](u64 jetzt, u64 vorher) { return (jetzt - vorher) / sek; };
     const double tempo = 100.0 * (emu - l_emu) / sek;
+    // Tempo, das 95 % der Sekunden seit Spielstart erreicht oder übertroffen haben (Verteilung in 1-%-Schritten)
+    static std::array<u32, 201> l_vert{};
+    static u32 l_vert_n = 0;
+    ++l_vert[std::clamp(int(tempo + 0.5), 0, 200)];
+    ++l_vert_n;
+    int tempo95 = 0;
+    for (u32 b = 200, summe = 0;; --b)
+    {
+      summe += l_vert[b];
+      if (summe * 100 >= l_vert_n * 95 || b == 0)
+      {
+        tempo95 = int(b);
+        break;
+      }
+    }
     const double leer = 100.0 * (idle - l_idle) / (emu - l_emu);
     auto& pm = system.GetPerfMetrics();
     const auto st = WiiRecomp::Statistik();
@@ -527,9 +543,9 @@ static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
                                                                   runs ? 100.0 * aot / runs : 0.0] :
                                        @" AOT aus";
       links.text = [NSString
-          stringWithFormat:@" Tempo %.0f %%   übersprungen %.0f %%\n CPU-Thread %.0f %%   Grafik-Thread %.0f %%\n%@\n"
+          stringWithFormat:@" Tempo %.0f %%   95%% test: %d%%   übersprungen %.0f %%\n CPU-Thread %.0f %%   Grafik-Thread %.0f %%\n%@\n"
                            @" Warten auf Grafikchip %.0f ms/s (%.0f×)   Vertex-Laden %.0f ms/s",
-                           tempo, leer, last("CPU thread"), last("Video thread"), aot_zeile,
+                           tempo, tempo95, leer, last("CPU thread"), last("Video thread"), aot_zeile,
                            msps(WiiRecompZaehler::gpu_warten_ns, l_warten),
                            prosek(WiiRecompZaehler::gpu_warten_anzahl, l_warten_n),
                            msps(WiiRecompZaehler::vertex_ns, l_vertex)];
@@ -581,6 +597,7 @@ static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
           @"  Laufzeit %02d:%02d:%02d\n"
           @"\n TEMPO\n"
           @"  Tempo           %6.1f %%\n"
+          @"  95%% test: %d%%\n"
           @"  Höchsttempo     %6.1f %%   (ohne Begrenzung)\n"
           @"  Leerlauf        %6.1f %%   (übersprungen)\n"
           @"  Bilder/s        %6.1f\n"
@@ -599,7 +616,7 @@ static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
           @"  Interpreter/s   %10.0f",
           SpielName(), SConfig::GetInstance().GetGameID().c_str(), seed, bausatz,
           (int)laufzeit / 3600, (int)laufzeit / 60 % 60, (int)laufzeit % 60,
-          tempo, pm.GetMaxSpeed() * 100, leer, fps, vps, bild_max / 1e6,
+          tempo, tempo95, pm.GetMaxSpeed() * 100, leer, fps, vps, bild_max / 1e6,
           prosek(WiiRecompZaehler::ruckler_33, l_r33), (unsigned long long)WiiRecompZaehler::ruckler_33.load(),
           prosek(WiiRecompZaehler::ruckler_50, l_r50), (unsigned long long)WiiRecompZaehler::ruckler_50.load(),
           (long)NSProcessInfo.processInfo.activeProcessorCount, gesamt, last("CPU thread"), last("Video thread"),
