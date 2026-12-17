@@ -42,7 +42,7 @@ Measured in speed, not FPS: when the emulation can't keep up, the whole Wii runs
 |---|---|---|---|
 | gx-alpha-1.0.0 | [`663b514bcd8d`](../seeds/663b514bcd8d.json) | untested | check mode: 150 ahead-of-time vertex loaders, 0 differences to the software loader; no speed change on the server (vertex loading is not the bottleneck there) |
 | cpu-alpha-1.0.0 | [`e435cc04fdbc`](../seeds/e435cc04fdbc.json) | untested | race 86–90 % (Ø 87.9 %) instead of 83–87 % (Ø 85.9 %) with the 2.3.1 code, CPU thread −2.4 %; check mode: 325 million blocks, 0 differences |
-| 3.0 | [`9fa098d2c780`](../seeds/9fa098d2c780.json) | untested | cpu-alpha-1.0.0 and gx-alpha-1.0.0 together; both checked separately (0 differences) |
+| 3.0 | [`9fa098d2c780`](../seeds/9fa098d2c780.json) | untested | race 87–91 % (Ø 88.8 %) instead of 84–88 % (Ø 86.7 %) with 2.3.1, CPU thread −2.4 %; race start from class selection: 125+ ahead-of-time vertex loaders with 0 differences, no Dolphin warnings |
 | 2.3.1 | [`5827f3909ac8`](../seeds/5827f3909ac8.json) | untested | – |
 | 2.3 | [`be5419029410`](../seeds/be5419029410.json) | crashes when loading a race (Dolphin ASSERT in the video thread) | race 119 % (88 % on 2.2), lowest drop 96–100 % (72–74 %), CPU thread −26 %; main menu 339 % (284 %); race type selection 285 % (229 %) |
 | 2.2 | [`eb1cbbd2d416`](../seeds/eb1cbbd2d416.json) | untested | race: first 88 % (84 % on 2), warm 88 % (85 %), lowest drop 73 % (54 %) |
