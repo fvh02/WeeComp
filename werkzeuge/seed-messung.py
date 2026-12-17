@@ -19,7 +19,9 @@ while ende < len(z) and z[ende].startswith("|"):
 zeilen = [l for l in z[j:ende] if f"`{seed}`" not in l] + [zeile]
 def schluessel(l):
     v = l.split("|")[1].strip()
-    return [int(x) if x.isdigit() else 0 for x in v.split(".")]
+    if not all(x.isdigit() for x in v.split(".")):
+        return [999]  # benannte Zweige (gx-alpha-1.0.0 …) oben, in Eintragsreihenfolge
+    return [int(x) for x in v.split(".")]
 zeilen.sort(key=schluessel, reverse=True)
 z[j:ende] = zeilen
 open(seite, "w").write("\n".join(z) + "\n")

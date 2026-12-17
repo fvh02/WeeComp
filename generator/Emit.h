@@ -1,6 +1,9 @@
 // WiiRecomp-Generator: Codeerzeugung
 #pragma once
 
+// --opt: siehe Emit.cpp
+extern bool g_opt;
+
 #include <map>
 #include <set>
 #include <optional>
