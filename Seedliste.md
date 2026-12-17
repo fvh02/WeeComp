@@ -10,7 +10,7 @@ Version `n` = stable, `n.x` = experimental based on stable `n`. Newest first.
 | | Version | Seed |
 |---|---|---|
 | Stable | 2 | [`92f003bc349b`](seeds/92f003bc349b.json) |
-| Newest experimental | 2.3.1 | [`5827f3909ac8`](seeds/5827f3909ac8.json) |
+| Newest experimental | 3.0 | [`9fa098d2c780`](seeds/9fa098d2c780.json) |
 
 ### Stable
 
@@ -23,6 +23,9 @@ Version `n` = stable, `n.x` = experimental based on stable `n`. Newest first.
 
 | Version | Seed | Based on | Date | Apple TV | Changes |
 |---|---|---|---|---|---|
+| 3.0 | [`9fa098d2c780`](seeds/9fa098d2c780.json) | 2.3.1 | 2026-12-16 23:05 | untested | CPU track and gx-alpha together |
+| cpu-alpha-1.0.0 | [`e435cc04fdbc`](seeds/e435cc04fdbc.json) | 2.3.1 | 2026-12-16 23:05 | untested | floating-point registers as local variables, fast paired singles, exception check only after the slow memory path (generator option `fpr`) |
+| gx-alpha-1.0.0 | [`663b514bcd8d`](seeds/663b514bcd8d.json) | 2.3.1 | 2026-12-16 21:30 | untested | ahead-of-time vertex loaders for 150 recorded vertex formats |
 | 2.3.1 | [`5827f3909ac8`](seeds/5827f3909ac8.json) | 2.3 | 2026-12-16 17:20 | untested | 2.3.0 crash fix |
 | 2.3 | [`be5419029410`](seeds/be5419029410.json) | 2.2 | 2026-12-15 19:41 | crashes when loading a race | new PGO profile recorded with the current code |
 | 2.2 | [`eb1cbbd2d416`](seeds/eb1cbbd2d416.json) | 2 | 2026-12-15 16:58 | untested | shipped pipeline list, faster matrix functions, chaining after `mtmsr`, helper threads on efficiency cores, menu videos as still images, background stripes not animated |

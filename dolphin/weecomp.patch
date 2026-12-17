@@ -1348,6 +1348,21 @@ index 9298c5b..2bf43b2 100644
    options.platform = spirv_cross::CompilerMSL::Options::iOS;
    // Otherwise SPIRV-Cross will try to compile subgroup ops to quad ops instead
    // (And crash because there's no quad_min or quad_max)
+diff --git a/Source/Core/VideoCommon/CMakeLists.txt b/Source/Core/VideoCommon/CMakeLists.txt
+index 659dcf6..ec7c604 100644
+--- a/Source/Core/VideoCommon/CMakeLists.txt
++++ b/Source/Core/VideoCommon/CMakeLists.txt
+@@ -196,6 +196,10 @@ add_library(videocommon
+   UberShaderVertex.cpp
+   UberShaderVertex.h
+   VertexLoader.cpp
++  VertexLoaderAOT.cpp
++  VertexLoaderAOT.h
++  VertexLoaderAOTStufen.h
++  VertexLoaderStufen.h
+   VertexLoader.h
+   VertexLoaderBase.cpp
+   VertexLoaderBase.h
 diff --git a/Source/Core/VideoCommon/PerformanceMetrics.cpp b/Source/Core/VideoCommon/PerformanceMetrics.cpp
 index 7ea96bd..9dc82ff 100644
 --- a/Source/Core/VideoCommon/PerformanceMetrics.cpp
@@ -1394,8 +1409,399 @@ index d1a1607..41e9670 100644
    void ResetFrame();
    void SwapDL();
    void AddScissorRect();
+diff --git a/Source/Core/VideoCommon/VertexLoader.cpp b/Source/Core/VideoCommon/VertexLoader.cpp
+index 402a5ef..c6578eb 100644
+--- a/Source/Core/VideoCommon/VertexLoader.cpp
++++ b/Source/Core/VideoCommon/VertexLoader.cpp
+@@ -18,51 +18,7 @@
+ const u8* g_video_buffer_read_ptr;
+ u8* g_vertex_manager_write_ptr;
+ 
+-static void PosMtx_ReadDirect_UByte(VertexLoader* loader)
+-{
+-  u32 posmtx = DataRead<u8>() & 0x3f;
+-  if (loader->m_remaining < 3)
+-    VertexLoaderManager::position_matrix_index_cache[loader->m_remaining] = posmtx;
+-  DataWrite<u32>(posmtx);
+-  PRIM_LOG("posmtx: {}, ", posmtx);
+-}
+-
+-static void TexMtx_ReadDirect_UByte(VertexLoader* loader)
+-{
+-  loader->m_curtexmtx[loader->m_texmtxread] = DataRead<u8>() & 0x3f;
+-
+-  PRIM_LOG("texmtx{}: {}, ", loader->m_texmtxread, loader->m_curtexmtx[loader->m_texmtxread]);
+-  loader->m_texmtxread++;
+-}
+-
+-static void TexMtx_Write_Float(VertexLoader* loader)
+-{
+-  DataWrite(float(loader->m_curtexmtx[loader->m_texmtxwrite++]));
+-}
+-
+-static void TexMtx_Write_Float2(VertexLoader* loader)
+-{
+-  DataWrite(0.f);
+-  DataWrite(float(loader->m_curtexmtx[loader->m_texmtxwrite++]));
+-}
+-
+-static void TexMtx_Write_Float3(VertexLoader* loader)
+-{
+-  DataWrite(0.f);
+-  DataWrite(0.f);
+-  DataWrite(float(loader->m_curtexmtx[loader->m_texmtxwrite++]));
+-}
+-
+-static void SkipVertex(VertexLoader* loader)
+-{
+-  if (loader->m_vertexSkip)
+-  {
+-    // reset the output buffer
+-    g_vertex_manager_write_ptr -= loader->m_native_vtx_decl.stride;
+-
+-    loader->m_skippedVertices++;
+-  }
+-}
++#include "VideoCommon/VertexLoaderStufen.h"
+ 
+ VertexLoader::VertexLoader(const TVtxDesc& vtx_desc, const VAT& vtx_attr)
+     : VertexLoaderBase(vtx_desc, vtx_attr)
+diff --git a/Source/Core/VideoCommon/VertexLoaderAOT.cpp b/Source/Core/VideoCommon/VertexLoaderAOT.cpp
+new file mode 100644
+index 0000000..dae83a7
+--- /dev/null
++++ b/Source/Core/VideoCommon/VertexLoaderAOT.cpp
+@@ -0,0 +1,118 @@
++// WiiRecomp (gx-alpha): Auswahl, Prüfung und Aufzeichnung der vorab übersetzten Eckpunkt-Lader
++#include "VideoCommon/VertexLoaderAOT.h"
++
++#include <algorithm>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <mutex>
++#include <set>
++#include <tuple>
++#include <vector>
++
++#include "Common/Logging/Log.h"
++#include "VideoCommon/VertexLoaderUtils.h"
++
++namespace VertexLoaderAOT
++{
++[[gnu::weak]] extern const Eintrag* const g_formate = nullptr;
++[[gnu::weak]] extern const std::size_t g_formate_anzahl = 0;
++
++namespace
++{
++Schluessel SchluesselAus(const TVtxDesc& d, const VAT& a)
++{
++  return {d.low.Hex, d.high.Hex, a.g0.Hex, a.g1.Hex, a.g2.Hex};
++}
++
++// 0 = aus, 1 = an, 2 = prüfen
++int Modus()
++{
++  static const int modus = [] {
++    const char* e = std::getenv("WIIRECOMP_VTX");
++    if (!e)
++      return 1;
++    if (e[0] == '0')
++      return 0;
++    return std::strcmp(e, "pruef") == 0 ? 2 : 1;
++  }();
++  return modus;
++}
++
++Lauf Suchen(const Schluessel& k)
++{
++  for (std::size_t i = 0; i < g_formate_anzahl; ++i)
++    if (g_formate[i].schluessel == k)
++      return g_formate[i].lauf;
++  return nullptr;
++}
++
++class VertexLoaderVorab final : public VertexLoader
++{
++public:
++  VertexLoaderVorab(const TVtxDesc& d, const VAT& a, Lauf lauf, bool pruefen)
++      : VertexLoader(d, a), m_lauf(lauf), m_pruefen(pruefen)
++  {
++  }
++
++  int RunVertices(const u8* src, u8* dst, int count) override
++  {
++    if (!m_pruefen)
++      return m_lauf(this, src, dst, count);
++    // Prüfen: erst der Software-Lader in einen eigenen Puffer, dann der vorab übersetzte an das Ziel
++    m_vergleich.resize(std::size_t(count) * m_native_vtx_decl.stride + 64);
++    const int n_soft = VertexLoader::RunVertices(src, m_vergleich.data(), count);
++    const u8* const ende_soft = g_video_buffer_read_ptr;
++    const int n = m_lauf(this, src, dst, count);
++    const std::size_t bytes = std::size_t(n) * m_native_vtx_decl.stride;
++    if (n != n_soft || g_video_buffer_read_ptr != ende_soft ||
++        std::memcmp(dst, m_vergleich.data(), bytes) != 0)
++    {
++      static int meldungen = 0;
++      if (meldungen++ < 20)
++        std::fprintf(stderr, "WiiRecomp: Eckpunkt-Lader weicht ab (Format %08x %08x %08x %08x %08x, %d Eckpunkte)\n",
++                     m_VtxDesc.low.Hex, m_VtxDesc.high.Hex, m_VtxAttr.g0.Hex, m_VtxAttr.g1.Hex,
++                     m_VtxAttr.g2.Hex, count);
++    }
++    return n;
++  }
++
++private:
++  Lauf m_lauf;
++  bool m_pruefen;
++  std::vector<u8> m_vergleich;
++};
++}  // namespace
++
++std::unique_ptr<VertexLoaderBase> Erzeugen(const TVtxDesc& vtx_desc, const VAT& vtx_attr)
++{
++  if (Modus() == 0)
++    return nullptr;
++  const Lauf lauf = Suchen(SchluesselAus(vtx_desc, vtx_attr));
++  if (!lauf)
++    return nullptr;
++  static int erzeugt = 0;
++  if (++erzeugt <= 3 || erzeugt % 25 == 0)
++    std::fprintf(stderr, "WiiRecomp: vorab übersetzter Eckpunkt-Lader Nr. %d%s\n", erzeugt,
++                 Modus() == 2 ? " (Prüfung)" : "");
++  return std::make_unique<VertexLoaderVorab>(vtx_desc, vtx_attr, lauf, Modus() == 2);
++}
++
++void Aufzeichnen(const TVtxDesc& vtx_desc, const VAT& vtx_attr)
++{
++  static const char* datei = std::getenv("WIIRECOMP_VTX_AUFZEICHNEN");
++  if (!datei)
++    return;
++  static std::mutex sperre;
++  static std::set<std::tuple<u32, u32, u32, u32, u32>> bekannt;
++  const Schluessel k = SchluesselAus(vtx_desc, vtx_attr);
++  std::lock_guard lock(sperre);
++  if (!bekannt.insert({k.low, k.high, k.g0, k.g1, k.g2}).second)
++    return;
++  if (std::FILE* f = std::fopen(datei, "a"))
++  {
++    std::fprintf(f, "%08x %08x %08x %08x %08x\n", k.low, k.high, k.g0, k.g1, k.g2);
++    std::fclose(f);
++  }
++}
++}  // namespace VertexLoaderAOT
+diff --git a/Source/Core/VideoCommon/VertexLoaderAOT.h b/Source/Core/VideoCommon/VertexLoaderAOT.h
+new file mode 100644
+index 0000000..bc0f40d
+--- /dev/null
++++ b/Source/Core/VideoCommon/VertexLoaderAOT.h
+@@ -0,0 +1,42 @@
++// WiiRecomp (gx-alpha): vorab übersetzte Eckpunkt-Lader.
++//
++// tvOS erlaubt keinen zur Laufzeit erzeugten Code, deshalb läuft dort sonst der Software-Lader, der je
++// Eckpunkt eine Liste von Funktionszeigern abarbeitet. Für die Eckpunkt-Formate, die ein Spiel benutzt
++// (auf dem Server aufgezeichnet), wird beim Bauen je Format eine Funktion erzeugt, in der dieselben
++// Lese-Funktionen von Dolphin direkt hintereinander aufgerufen werden (siehe VertexLoaderAOT.cpp).
++#pragma once
++
++#include <cstddef>
++#include <memory>
++
++#include "Common/CommonTypes.h"
++#include "VideoCommon/VertexLoader.h"
++
++namespace VertexLoaderAOT
++{
++struct Schluessel
++{
++  u32 low, high, g0, g1, g2;
++  constexpr bool operator==(const Schluessel&) const = default;
++};
++
++using Lauf = int (*)(VertexLoader* loader, const u8* src, u8* dst, int count);
++
++struct Eintrag
++{
++  Schluessel schluessel;
++  Lauf lauf;
++};
++
++// Vom Bauen erzeugt (gx_formate.cpp im Generator-Ordner); ohne diese Datei gilt die schwache Vorgabe
++// aus VertexLoaderAOT.cpp (keine Formate)
++extern const Eintrag* const g_formate;
++extern const std::size_t g_formate_anzahl;
++
++// Vorab übersetzter Lader für dieses Format oder nullptr.
++// WIIRECOMP_VTX=0 schaltet ihn ab, =pruef vergleicht jede Ausgabe mit dem Software-Lader.
++std::unique_ptr<VertexLoaderBase> Erzeugen(const TVtxDesc& vtx_desc, const VAT& vtx_attr);
++
++// WIIRECOMP_VTX_AUFZEICHNEN=<datei>: jedes neue Format als Zeile anhängen (für den Generator)
++void Aufzeichnen(const TVtxDesc& vtx_desc, const VAT& vtx_attr);
++}  // namespace VertexLoaderAOT
+diff --git a/Source/Core/VideoCommon/VertexLoaderAOTStufen.h b/Source/Core/VideoCommon/VertexLoaderAOTStufen.h
+new file mode 100644
+index 0000000..49e091b
+--- /dev/null
++++ b/Source/Core/VideoCommon/VertexLoaderAOTStufen.h
+@@ -0,0 +1,156 @@
++// WiiRecomp (gx-alpha): Stufen eines Eckpunkt-Formats zur Übersetzungszeit bestimmen und als eine Funktion
++// mit direkten Aufrufen übersetzen. Nur von erzeugten Dateien (gx_formate.cpp) und VertexLoaderAOT.cpp
++// eingebunden. Die Auswahl der Stufen ist eine Abschrift von VertexLoader::CompileVertexTranslator.
++#pragma once
++
++#include <array>
++#include <cstddef>
++#include <utility>
++
++#include "VideoCommon/CPMemory.h"
++#include "VideoCommon/VertexLoader.h"
++#include "VideoCommon/VertexLoaderAOT.h"
++#include "VideoCommon/VertexLoaderStufen.h"
++#include "VideoCommon/VertexLoader_ColorTabelle.h"
++#include "VideoCommon/VertexLoader_NormalTabelle.h"
++#include "VideoCommon/VertexLoader_PositionTabelle.h"
++#include "VideoCommon/VertexLoader_TextCoordTabelle.h"
++
++namespace VertexLoaderAOT
++{
++using VtxTabellePosition::s_table_read_position;
++using VtxTabelleColor::s_table_read_color;
++using VtxTabelleColor::Color_Read_Dummy;
++using VtxTabelleNormal::s_table_read_normal;
++using VtxTabelleTextCoord::s_table_read_tex_coord;
++using VtxTabelleTextCoord::TexCoord_Read_Dummy;
++
++struct Stufenliste
++{
++  std::array<TPipelineFunction, 30> f{};
++  std::size_t n = 0;
++  constexpr void Dazu(TPipelineFunction p) { f[n++] = p; }
++};
++
++consteval u32 Bits(u32 wert, u32 pos, u32 anzahl)
++{
++  return (wert >> pos) & ((1u << anzahl) - 1);
++}
++
++// Format und Anzahl der Texturkoordinate i (VAT-Gruppen 0–2, Bitlage wie in CPMemory.h)
++consteval ComponentFormat TexFormat(const Schluessel& k, u32 i)
++{
++  constexpr u32 gruppe[8] = {0, 1, 1, 1, 1, 2, 2, 2};
++  constexpr u32 pos[8] = {22, 1, 10, 19, 28, 6, 15, 24};
++  const u32 g = gruppe[i] == 0 ? k.g0 : gruppe[i] == 1 ? k.g1 : k.g2;
++  return static_cast<ComponentFormat>(Bits(g, pos[i], 3));
++}
++
++consteval TexComponentCount TexAnzahl(const Schluessel& k, u32 i)
++{
++  constexpr u32 gruppe[8] = {0, 1, 1, 1, 1, 2, 2, 2};
++  constexpr u32 pos[8] = {21, 0, 9, 18, 27, 5, 14, 23};
++  const u32 g = gruppe[i] == 0 ? k.g0 : gruppe[i] == 1 ? k.g1 : k.g2;
++  return static_cast<TexComponentCount>(Bits(g, pos[i], 1));
++}
++
++consteval Stufenliste Stufen(Schluessel k)
++{
++  Stufenliste s;
++  auto tc = [&](u32 i) { return static_cast<VertexComponentFormat>(Bits(k.high, 2 * i, 2)); };
++  auto texmtx = [&](u32 i) { return Bits(k.low, 1 + i, 1) != 0; };
++
++  if (Bits(k.low, 0, 1))
++    s.Dazu(PosMtx_ReadDirect_UByte);
++  for (u32 i = 0; i < 8; ++i)
++    if (texmtx(i))
++      s.Dazu(TexMtx_ReadDirect_UByte);
++
++  const auto position = static_cast<VertexComponentFormat>(Bits(k.low, 9, 2));
++  s.Dazu(s_table_read_position[position][static_cast<ComponentFormat>(Bits(k.g0, 1, 3))]
++                              [static_cast<CoordComponentCount>(Bits(k.g0, 0, 1))]);
++
++  const auto normal = static_cast<VertexComponentFormat>(Bits(k.low, 11, 2));
++  if (normal != VertexComponentFormat::NotPresent)
++    s.Dazu(s_table_read_normal[normal][Bits(k.g0, 31, 1) != 0]
++                              [static_cast<NormalComponentCount>(Bits(k.g0, 9, 1))]
++                              [static_cast<ComponentFormat>(Bits(k.g0, 10, 3))]);
++
++  for (u32 i = 0; i < 2; ++i)
++  {
++    const auto typ = static_cast<VertexComponentFormat>(Bits(k.low, 13 + 2 * i, 2));
++    const auto format = static_cast<ColorFormat>(Bits(k.g0, i == 0 ? 14 : 18, 3));
++    const TPipelineFunction f =
++        format > ColorFormat::RGBA8888 ? nullptr : s_table_read_color[typ][format];
++    if (f != nullptr)
++      s.Dazu(f);
++    else if (i == 0 && Bits(k.low, 15, 2) != 0)
++      s.Dazu(Color_Read_Dummy);
++  }
++
++  for (u32 i = 0; i < 8; ++i)
++  {
++    const auto t = tc(i);
++    const auto elemente = TexAnzahl(k, i);
++    if (t != VertexComponentFormat::NotPresent)
++      s.Dazu(s_table_read_tex_coord[t][TexFormat(k, i)][elemente]);
++
++    if (texmtx(i))
++    {
++      if (t != VertexComponentFormat::NotPresent)
++        s.Dazu(elemente == TexComponentCount::ST ? TexMtx_Write_Float : TexMtx_Write_Float2);
++      else
++        s.Dazu(TexMtx_Write_Float3);
++    }
++
++    if (t == VertexComponentFormat::NotPresent)
++    {
++      bool weitere = false;
++      for (u32 j = i + 1; j < 8; ++j)
++      {
++        if (tc(j) != VertexComponentFormat::NotPresent)
++        {
++          weitere = true;
++          s.Dazu(TexCoord_Read_Dummy);
++          break;
++        }
++        else if (texmtx(j))
++        {
++          weitere = true;
++        }
++      }
++      if (!weitere)
++        break;
++    }
++  }
++
++  if (IsIndexed(position))
++    s.Dazu(SkipVertex);
++  return s;
++}
++
++// Wie VertexLoader::RunVertices, die Stufen aber zur Übersetzungszeit bekannt
++template <Schluessel K>
++int Laufen(VertexLoader* l, const u8* src, u8* dst, int count)
++{
++  static constexpr Stufenliste S = Stufen(K);
++  g_vertex_manager_write_ptr = dst;
++  g_video_buffer_read_ptr = src;
++  l->m_numLoadedVertices += count;
++  l->m_skippedVertices = 0;
++  for (l->m_remaining = count - 1; l->m_remaining >= 0; l->m_remaining--)
++  {
++    l->m_tcIndex = 0;
++    l->m_colIndex = 0;
++    l->m_texmtxwrite = l->m_texmtxread = 0;
++    [&]<std::size_t... I>(std::index_sequence<I...>) {
++      (S.f[I](l), ...);
++    }(std::make_index_sequence<S.n>{});
++  }
++  return count - l->m_skippedVertices;
++}
++}  // namespace VertexLoaderAOT
++
++// Eine Zeile je Format in gx_formate.cpp
++#define WIIRECOMP_VTX_FORMAT(low, high, g0, g1, g2)                                               \
++  {{low, high, g0, g1, g2}, &VertexLoaderAOT::Laufen<VertexLoaderAOT::Schluessel{low, high, g0, g1, g2}>}
 diff --git a/Source/Core/VideoCommon/VertexLoaderBase.cpp b/Source/Core/VideoCommon/VertexLoaderBase.cpp
-index 98eb651..c8b9bc2 100644
+index 98eb651..1de77a6 100644
 --- a/Source/Core/VideoCommon/VertexLoaderBase.cpp
 +++ b/Source/Core/VideoCommon/VertexLoaderBase.cpp
 @@ -3,6 +3,10 @@
@@ -1409,17 +1815,33 @@ index 98eb651..c8b9bc2 100644
  #include <array>
  #include <bit>
  #include <cstring>
-@@ -237,6 +241,10 @@ std::unique_ptr<VertexLoaderBase> VertexLoaderBase::CreateVertexLoader(const TVt
+@@ -16,6 +20,7 @@
+ #include "Common/MsgHandler.h"
+ 
+ #include "VideoCommon/VertexLoader.h"
++#include "VideoCommon/VertexLoaderAOT.h"
+ #include "VideoCommon/VertexLoaderManager.h"
+ #include "VideoCommon/VertexLoader_Color.h"
+ #include "VideoCommon/VertexLoader_Normal.h"
+@@ -237,8 +242,18 @@ std::unique_ptr<VertexLoaderBase> VertexLoaderBase::CreateVertexLoader(const TVt
  {
    const VertexLoaderType loader_type = g_ActiveConfig.vertex_loader_type;
  
++  // WiiRecomp (gx-alpha): Formate aufzeichnen; vorab übersetzte Lader statt des Software-Laders
++  VertexLoaderAOT::Aufzeichnen(vtx_desc, vtx_attr);
 +#if defined(__APPLE__) && TARGET_OS_TV
 +  // WiiRecomp: tvOS erlaubt keinen zur Laufzeit erzeugten Code
++  if (auto vorab = VertexLoaderAOT::Erzeugen(vtx_desc, vtx_attr))
++    return vorab;
 +  return std::make_unique<VertexLoader>(vtx_desc, vtx_attr);
 +#endif
    if (loader_type == VertexLoaderType::Software)
    {
++    if (auto vorab = VertexLoaderAOT::Erzeugen(vtx_desc, vtx_attr))
++      return vorab;
      return std::make_unique<VertexLoader>(vtx_desc, vtx_attr);
+   }
+ 
 diff --git a/Source/Core/VideoCommon/VertexLoaderManager.cpp b/Source/Core/VideoCommon/VertexLoaderManager.cpp
 index 809b69a..f2c882a 100644
 --- a/Source/Core/VideoCommon/VertexLoaderManager.cpp
@@ -1467,6 +1889,1372 @@ index 809b69a..f2c882a 100644
        const int num_loaded = loader->RunVertices(src, dst.GetPointer(), run);
        src += loader->m_vertex_size * max_vertices;
  
+diff --git a/Source/Core/VideoCommon/VertexLoaderStufen.h b/Source/Core/VideoCommon/VertexLoaderStufen.h
+new file mode 100644
+index 0000000..9714342
+--- /dev/null
++++ b/Source/Core/VideoCommon/VertexLoaderStufen.h
+@@ -0,0 +1,54 @@
++// WiiRecomp: Stufen aus VertexLoader.cpp (Matrix-Indizes, Überspringen), auch für VertexLoaderAOT.cpp
++#pragma once
++
++#include "VideoCommon/VertexLoader.h"
++#include "VideoCommon/VertexLoaderManager.h"
++#include "VideoCommon/VertexLoaderUtils.h"
++#include "VideoCommon/VideoCommon.h"
++
++inline void PosMtx_ReadDirect_UByte(VertexLoader* loader)
++{
++  u32 posmtx = DataRead<u8>() & 0x3f;
++  if (loader->m_remaining < 3)
++    VertexLoaderManager::position_matrix_index_cache[loader->m_remaining] = posmtx;
++  DataWrite<u32>(posmtx);
++  PRIM_LOG("posmtx: {}, ", posmtx);
++}
++
++inline void TexMtx_ReadDirect_UByte(VertexLoader* loader)
++{
++  loader->m_curtexmtx[loader->m_texmtxread] = DataRead<u8>() & 0x3f;
++
++  PRIM_LOG("texmtx{}: {}, ", loader->m_texmtxread, loader->m_curtexmtx[loader->m_texmtxread]);
++  loader->m_texmtxread++;
++}
++
++inline void TexMtx_Write_Float(VertexLoader* loader)
++{
++  DataWrite(float(loader->m_curtexmtx[loader->m_texmtxwrite++]));
++}
++
++inline void TexMtx_Write_Float2(VertexLoader* loader)
++{
++  DataWrite(0.f);
++  DataWrite(float(loader->m_curtexmtx[loader->m_texmtxwrite++]));
++}
++
++inline void TexMtx_Write_Float3(VertexLoader* loader)
++{
++  DataWrite(0.f);
++  DataWrite(0.f);
++  DataWrite(float(loader->m_curtexmtx[loader->m_texmtxwrite++]));
++}
++
++inline void SkipVertex(VertexLoader* loader)
++{
++  if (loader->m_vertexSkip)
++  {
++    // reset the output buffer
++    g_vertex_manager_write_ptr -= loader->m_native_vtx_decl.stride;
++
++    loader->m_skippedVertices++;
++  }
++}
++
+diff --git a/Source/Core/VideoCommon/VertexLoader_Color.cpp b/Source/Core/VideoCommon/VertexLoader_Color.cpp
+index 87cd190..343c7c9 100644
+--- a/Source/Core/VideoCommon/VertexLoader_Color.cpp
++++ b/Source/Core/VideoCommon/VertexLoader_Color.cpp
+@@ -14,188 +14,9 @@
+ #include "VideoCommon/VertexLoaderManager.h"
+ #include "VideoCommon/VertexLoaderUtils.h"
+ 
+-namespace
+-{
+-void Color_Read_Dummy(VertexLoader* loader)
+-{
+-  loader->m_colIndex++;
+-}
+-
+-constexpr u32 alpha_mask = 0xFF000000;
+-
+-void SetCol(VertexLoader* loader, u32 val)
+-{
+-  DataWrite(val);
+-  loader->m_colIndex++;
+-}
+-
+-// Color comes in format BARG in 16 bits
+-// BARG -> AABBGGRR
+-void SetCol4444(VertexLoader* loader, u16 val_)
+-{
+-  u32 col, val = val_;
+-  col = val & 0x00F0;           // col  = 000000R0;
+-  col |= (val & 0x000F) << 12;  // col |= 0000G000;
+-  col |= (val & 0xF000) << 8;   // col |= 00B00000;
+-  col |= (val & 0x0F00) << 20;  // col |= A0000000;
+-  col |= col >> 4;              // col  = A0B0G0R0 | 0A0B0G0R;
+-  SetCol(loader, col);
+-}
+-
+-// Color comes in format RGBA
+-// RRRRRRGG GGGGBBBB BBAAAAAA
+-void SetCol6666(VertexLoader* loader, u32 val)
+-{
+-  u32 col = (val >> 16) & 0x000000FC;
+-  col |= (val >> 2) & 0x0000FC00;
+-  col |= (val << 12) & 0x00FC0000;
+-  col |= (val << 26) & 0xFC000000;
+-  col |= (col >> 6) & 0x03030303;
+-  SetCol(loader, col);
+-}
+-
+-// Color comes in RGB
+-// RRRRRGGG GGGBBBBB
+-void SetCol565(VertexLoader* loader, u16 val_)
+-{
+-  u32 col, val = val_;
+-  col = (val >> 8) & 0x0000F8;
+-  col |= (val << 5) & 0x00FC00;
+-  col |= (val << 19) & 0xF80000;
+-  col |= (col >> 5) & 0x070007;
+-  col |= (col >> 6) & 0x000300;
+-  SetCol(loader, col | alpha_mask);
+-}
+-
+-u32 Read32(const u8* addr)
+-{
+-  u32 value;
+-  std::memcpy(&value, addr, sizeof(u32));
+-  return value;
+-}
+-
+-u32 Read24(const u8* addr)
+-{
+-  return Read32(addr) | alpha_mask;
+-}
+-
+-template <typename I>
+-void Color_ReadIndex_16b_565(VertexLoader* loader)
+-{
+-  const auto index = DataRead<I>();
+-  const u8* const address =
+-      VertexLoaderManager::cached_arraybases[CPArray::Color0 + loader->m_colIndex] +
+-      (index * g_main_cp_state.array_strides[CPArray::Color0 + loader->m_colIndex]);
+-
+-  u16 value;
+-  std::memcpy(&value, address, sizeof(u16));
+-
+-  SetCol565(loader, Common::swap16(value));
+-}
+-
+-template <typename I>
+-void Color_ReadIndex_24b_888(VertexLoader* loader)
+-{
+-  const auto index = DataRead<I>();
+-  const u8* address = VertexLoaderManager::cached_arraybases[CPArray::Color0 + loader->m_colIndex] +
+-                      (index * g_main_cp_state.array_strides[CPArray::Color0 + loader->m_colIndex]);
+-  SetCol(loader, Read24(address));
+-}
+-
+-template <typename I>
+-void Color_ReadIndex_32b_888x(VertexLoader* loader)
+-{
+-  const auto index = DataRead<I>();
+-  const u8* address = VertexLoaderManager::cached_arraybases[CPArray::Color0 + loader->m_colIndex] +
+-                      (index * g_main_cp_state.array_strides[CPArray::Color0 + loader->m_colIndex]);
+-  SetCol(loader, Read24(address));
+-}
+-
+-template <typename I>
+-void Color_ReadIndex_16b_4444(VertexLoader* loader)
+-{
+-  const auto index = DataRead<I>();
+-  const u8* const address =
+-      VertexLoaderManager::cached_arraybases[CPArray::Color0 + loader->m_colIndex] +
+-      (index * g_main_cp_state.array_strides[CPArray::Color0 + loader->m_colIndex]);
+-
+-  u16 value;
+-  std::memcpy(&value, address, sizeof(u16));
+-
+-  SetCol4444(loader, value);
+-}
+-
+-template <typename I>
+-void Color_ReadIndex_24b_6666(VertexLoader* loader)
+-{
+-  const auto index = DataRead<I>();
+-  const u8* data = VertexLoaderManager::cached_arraybases[CPArray::Color0 + loader->m_colIndex] +
+-                   (index * g_main_cp_state.array_strides[CPArray::Color0 + loader->m_colIndex]);
+-  const u32 val = Common::swap24(data);
+-  SetCol6666(loader, val);
+-}
+-
+-template <typename I>
+-void Color_ReadIndex_32b_8888(VertexLoader* loader)
+-{
+-  const auto index = DataRead<I>();
+-  const u8* address = VertexLoaderManager::cached_arraybases[CPArray::Color0 + loader->m_colIndex] +
+-                      (index * g_main_cp_state.array_strides[CPArray::Color0 + loader->m_colIndex]);
+-  SetCol(loader, Read32(address));
+-}
+-
+-void Color_ReadDirect_24b_888(VertexLoader* loader)
+-{
+-  SetCol(loader, Read24(DataGetPosition()));
+-  DataSkip(3);
+-}
+-
+-void Color_ReadDirect_32b_888x(VertexLoader* loader)
+-{
+-  SetCol(loader, Read24(DataGetPosition()));
+-  DataSkip(4);
+-}
+-
+-void Color_ReadDirect_16b_565(VertexLoader* loader)
+-{
+-  SetCol565(loader, DataRead<u16>());
+-}
+-
+-void Color_ReadDirect_16b_4444(VertexLoader* loader)
+-{
+-  u16 value;
+-  std::memcpy(&value, DataGetPosition(), sizeof(u16));
+-
+-  SetCol4444(loader, value);
+-  DataSkip(2);
+-}
+-
+-void Color_ReadDirect_24b_6666(VertexLoader* loader)
+-{
+-  SetCol6666(loader, Common::swap24(DataGetPosition()));
+-  DataSkip(3);
+-}
+-
+-void Color_ReadDirect_32b_8888(VertexLoader* loader)
+-{
+-  SetCol(loader, DataReadU32Unswapped());
+-}
+-
+-using Row = Common::EnumMap<TPipelineFunction, ColorFormat::RGBA8888>;
+-using Table = Common::EnumMap<Row, VertexComponentFormat::Index16>;
+-
+-constexpr Table s_table_read_color = {
+-    Row(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr),
+-    Row(Color_ReadDirect_16b_565, Color_ReadDirect_24b_888, Color_ReadDirect_32b_888x,
+-        Color_ReadDirect_16b_4444, Color_ReadDirect_24b_6666, Color_ReadDirect_32b_8888),
+-    Row(Color_ReadIndex_16b_565<u8>, Color_ReadIndex_24b_888<u8>, Color_ReadIndex_32b_888x<u8>,
+-        Color_ReadIndex_16b_4444<u8>, Color_ReadIndex_24b_6666<u8>, Color_ReadIndex_32b_8888<u8>),
+-    Row(Color_ReadIndex_16b_565<u16>, Color_ReadIndex_24b_888<u16>, Color_ReadIndex_32b_888x<u16>,
+-        Color_ReadIndex_16b_4444<u16>, Color_ReadIndex_24b_6666<u16>,
+-        Color_ReadIndex_32b_8888<u16>),
+-};
++#include "VideoCommon/VertexLoader_ColorTabelle.h"
+ 
+-}  // Anonymous namespace
++using namespace VtxTabelleColor;
+ 
+ TPipelineFunction VertexLoader_Color::GetFunction(VertexComponentFormat type, ColorFormat format)
+ {
+diff --git a/Source/Core/VideoCommon/VertexLoader_ColorTabelle.h b/Source/Core/VideoCommon/VertexLoader_ColorTabelle.h
+new file mode 100644
+index 0000000..9bbf920
+--- /dev/null
++++ b/Source/Core/VideoCommon/VertexLoader_ColorTabelle.h
+@@ -0,0 +1,199 @@
++// WiiRecomp: Lese-Funktionen und Tabelle aus VertexLoader_Color.cpp, damit auch der vorab
++// übersetzte Eckpunkt-Lader (VertexLoaderAOT.cpp) sie zur Übersetzungszeit benutzen kann.
++#pragma once
++
++#include "VideoCommon/VertexLoader_Color.h"
++#include <cstring>
++#include "Common/CommonTypes.h"
++#include "Common/EnumMap.h"
++#include "Common/MsgHandler.h"
++#include "Common/Swap.h"
++#include "VideoCommon/VertexLoader.h"
++#include "VideoCommon/VertexLoaderManager.h"
++#include "VideoCommon/VertexLoaderUtils.h"
++
++namespace VtxTabelleColor
++{
++namespace
++{
++void Color_Read_Dummy(VertexLoader* loader)
++{
++  loader->m_colIndex++;
++}
++
++constexpr u32 alpha_mask = 0xFF000000;
++
++void SetCol(VertexLoader* loader, u32 val)
++{
++  DataWrite(val);
++  loader->m_colIndex++;
++}
++
++// Color comes in format BARG in 16 bits
++// BARG -> AABBGGRR
++void SetCol4444(VertexLoader* loader, u16 val_)
++{
++  u32 col, val = val_;
++  col = val & 0x00F0;           // col  = 000000R0;
++  col |= (val & 0x000F) << 12;  // col |= 0000G000;
++  col |= (val & 0xF000) << 8;   // col |= 00B00000;
++  col |= (val & 0x0F00) << 20;  // col |= A0000000;
++  col |= col >> 4;              // col  = A0B0G0R0 | 0A0B0G0R;
++  SetCol(loader, col);
++}
++
++// Color comes in format RGBA
++// RRRRRRGG GGGGBBBB BBAAAAAA
++void SetCol6666(VertexLoader* loader, u32 val)
++{
++  u32 col = (val >> 16) & 0x000000FC;
++  col |= (val >> 2) & 0x0000FC00;
++  col |= (val << 12) & 0x00FC0000;
++  col |= (val << 26) & 0xFC000000;
++  col |= (col >> 6) & 0x03030303;
++  SetCol(loader, col);
++}
++
++// Color comes in RGB
++// RRRRRGGG GGGBBBBB
++void SetCol565(VertexLoader* loader, u16 val_)
++{
++  u32 col, val = val_;
++  col = (val >> 8) & 0x0000F8;
++  col |= (val << 5) & 0x00FC00;
++  col |= (val << 19) & 0xF80000;
++  col |= (col >> 5) & 0x070007;
++  col |= (col >> 6) & 0x000300;
++  SetCol(loader, col | alpha_mask);
++}
++
++u32 Read32(const u8* addr)
++{
++  u32 value;
++  std::memcpy(&value, addr, sizeof(u32));
++  return value;
++}
++
++u32 Read24(const u8* addr)
++{
++  return Read32(addr) | alpha_mask;
++}
++
++template <typename I>
++void Color_ReadIndex_16b_565(VertexLoader* loader)
++{
++  const auto index = DataRead<I>();
++  const u8* const address =
++      VertexLoaderManager::cached_arraybases[CPArray::Color0 + loader->m_colIndex] +
++      (index * g_main_cp_state.array_strides[CPArray::Color0 + loader->m_colIndex]);
++
++  u16 value;
++  std::memcpy(&value, address, sizeof(u16));
++
++  SetCol565(loader, Common::swap16(value));
++}
++
++template <typename I>
++void Color_ReadIndex_24b_888(VertexLoader* loader)
++{
++  const auto index = DataRead<I>();
++  const u8* address = VertexLoaderManager::cached_arraybases[CPArray::Color0 + loader->m_colIndex] +
++                      (index * g_main_cp_state.array_strides[CPArray::Color0 + loader->m_colIndex]);
++  SetCol(loader, Read24(address));
++}
++
++template <typename I>
++void Color_ReadIndex_32b_888x(VertexLoader* loader)
++{
++  const auto index = DataRead<I>();
++  const u8* address = VertexLoaderManager::cached_arraybases[CPArray::Color0 + loader->m_colIndex] +
++                      (index * g_main_cp_state.array_strides[CPArray::Color0 + loader->m_colIndex]);
++  SetCol(loader, Read24(address));
++}
++
++template <typename I>
++void Color_ReadIndex_16b_4444(VertexLoader* loader)
++{
++  const auto index = DataRead<I>();
++  const u8* const address =
++      VertexLoaderManager::cached_arraybases[CPArray::Color0 + loader->m_colIndex] +
++      (index * g_main_cp_state.array_strides[CPArray::Color0 + loader->m_colIndex]);
++
++  u16 value;
++  std::memcpy(&value, address, sizeof(u16));
++
++  SetCol4444(loader, value);
++}
++
++template <typename I>
++void Color_ReadIndex_24b_6666(VertexLoader* loader)
++{
++  const auto index = DataRead<I>();
++  const u8* data = VertexLoaderManager::cached_arraybases[CPArray::Color0 + loader->m_colIndex] +
++                   (index * g_main_cp_state.array_strides[CPArray::Color0 + loader->m_colIndex]);
++  const u32 val = Common::swap24(data);
++  SetCol6666(loader, val);
++}
++
++template <typename I>
++void Color_ReadIndex_32b_8888(VertexLoader* loader)
++{
++  const auto index = DataRead<I>();
++  const u8* address = VertexLoaderManager::cached_arraybases[CPArray::Color0 + loader->m_colIndex] +
++                      (index * g_main_cp_state.array_strides[CPArray::Color0 + loader->m_colIndex]);
++  SetCol(loader, Read32(address));
++}
++
++void Color_ReadDirect_24b_888(VertexLoader* loader)
++{
++  SetCol(loader, Read24(DataGetPosition()));
++  DataSkip(3);
++}
++
++void Color_ReadDirect_32b_888x(VertexLoader* loader)
++{
++  SetCol(loader, Read24(DataGetPosition()));
++  DataSkip(4);
++}
++
++void Color_ReadDirect_16b_565(VertexLoader* loader)
++{
++  SetCol565(loader, DataRead<u16>());
++}
++
++void Color_ReadDirect_16b_4444(VertexLoader* loader)
++{
++  u16 value;
++  std::memcpy(&value, DataGetPosition(), sizeof(u16));
++
++  SetCol4444(loader, value);
++  DataSkip(2);
++}
++
++void Color_ReadDirect_24b_6666(VertexLoader* loader)
++{
++  SetCol6666(loader, Common::swap24(DataGetPosition()));
++  DataSkip(3);
++}
++
++void Color_ReadDirect_32b_8888(VertexLoader* loader)
++{
++  SetCol(loader, DataReadU32Unswapped());
++}
++
++using Row = Common::EnumMap<TPipelineFunction, ColorFormat::RGBA8888>;
++using Table = Common::EnumMap<Row, VertexComponentFormat::Index16>;
++
++constexpr Table s_table_read_color = {
++    Row(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr),
++    Row(Color_ReadDirect_16b_565, Color_ReadDirect_24b_888, Color_ReadDirect_32b_888x,
++        Color_ReadDirect_16b_4444, Color_ReadDirect_24b_6666, Color_ReadDirect_32b_8888),
++    Row(Color_ReadIndex_16b_565<u8>, Color_ReadIndex_24b_888<u8>, Color_ReadIndex_32b_888x<u8>,
++        Color_ReadIndex_16b_4444<u8>, Color_ReadIndex_24b_6666<u8>, Color_ReadIndex_32b_8888<u8>),
++    Row(Color_ReadIndex_16b_565<u16>, Color_ReadIndex_24b_888<u16>, Color_ReadIndex_32b_888x<u16>,
++        Color_ReadIndex_16b_4444<u16>, Color_ReadIndex_24b_6666<u16>,
++        Color_ReadIndex_32b_8888<u16>),
++};
++
++}  // Anonymous namespace
++}  // namespace VtxTabelleColor
+diff --git a/Source/Core/VideoCommon/VertexLoader_Normal.cpp b/Source/Core/VideoCommon/VertexLoader_Normal.cpp
+index 50e0dbb..b46bef7 100644
+--- a/Source/Core/VideoCommon/VertexLoader_Normal.cpp
++++ b/Source/Core/VideoCommon/VertexLoader_Normal.cpp
+@@ -18,208 +18,9 @@
+                     // ((float*)g_vertex_manager_write_ptr)[-2],
+                     // ((float*)g_vertex_manager_write_ptr)[-1]);
+ 
+-namespace
+-{
+-template <typename T>
+-constexpr float FracAdjust(T val)
+-{
+-  // auto const S8FRAC = 1.f / (1u << 6);
+-  // auto const U8FRAC = 1.f / (1u << 7);
+-  // auto const S16FRAC = 1.f / (1u << 14);
+-  // auto const U16FRAC = 1.f / (1u << 15);
+-
+-  // TODO: is this right?
+-  return val / float(1u << (sizeof(T) * 8 - std::is_signed_v<T> - 1));
+-}
+-
+-template <>
+-constexpr float FracAdjust(float val)
+-{
+-  return val;
+-}
+-
+-template <typename T, u32 N, u32 Offset>
+-void ReadIndirect(VertexLoader* loader, const T* data)
+-{
+-  static_assert(3 == N || 9 == N, "N is only sane as 3 or 9!");
+-  static_assert(!(Offset != 0 && 9 == N), "N == 9 only makes sense if offset == 0");
+-
+-  for (u32 i = Offset; i < N + Offset; ++i)
+-  {
+-    const float value = FracAdjust(Common::FromBigEndian(data[i]));
+-    if (loader->m_remaining == 0)
+-    {
+-      if (i < 3)
+-        VertexLoaderManager::normal_cache[i] = value;
+-      else if (i >= 3 && i < 6)
+-        VertexLoaderManager::tangent_cache[i - 3] = value;
+-      else if (i >= 6 && i < 9)
+-        VertexLoaderManager::binormal_cache[i - 6] = value;
+-    }
+-    DataWrite(value);
+-  }
+-
+-  LOG_NORM();
+-}
+-
+-template <typename T, u32 N>
+-void Normal_ReadDirect(VertexLoader* loader)
+-{
+-  const auto source = reinterpret_cast<const T*>(DataGetPosition());
+-  ReadIndirect<T, N * 3, 0>(loader, source);
+-  DataSkip<N * 3 * sizeof(T)>();
+-}
+-
+-template <typename I, typename T, u32 N, u32 Offset>
+-void Normal_ReadIndex_Offset(VertexLoader* loader)
+-{
+-  static_assert(std::is_unsigned_v<I>, "Only unsigned I is sane!");
+-
+-  const auto index = DataRead<I>();
+-  const auto data =
+-      reinterpret_cast<const T*>(VertexLoaderManager::cached_arraybases[CPArray::Normal] +
+-                                 (index * g_main_cp_state.array_strides[CPArray::Normal]));
+-  ReadIndirect<T, N * 3, Offset * 3>(loader, data);
+-}
+-
+-template <typename I, typename T, u32 N>
+-void Normal_ReadIndex(VertexLoader* loader)
+-{
+-  Normal_ReadIndex_Offset<I, T, N, 0>(loader);
+-}
+-
+-template <typename I, typename T>
+-void Normal_ReadIndex_Indices3(VertexLoader* loader)
+-{
+-  Normal_ReadIndex_Offset<I, T, 1, 0>(loader);
+-  Normal_ReadIndex_Offset<I, T, 1, 1>(loader);
+-  Normal_ReadIndex_Offset<I, T, 1, 2>(loader);
+-}
+-
+-using Common::EnumMap;
+-using Formats = EnumMap<TPipelineFunction, ComponentFormat::InvalidFloat7>;
+-using Elements = EnumMap<Formats, NormalComponentCount::NTB>;
+-using Indices = std::array<Elements, 2>;
+-using Types = EnumMap<Indices, VertexComponentFormat::Index16>;
+-
+-consteval Types InitializeTable()
+-{
+-  Types table{};
+-
+-  using VCF = VertexComponentFormat;
+-  using NCC = NormalComponentCount;
+-  using FMT = ComponentFormat;
+-
+-  table[VCF::Direct][false][NCC::N][FMT::UByte] = Normal_ReadDirect<u8, 1>;
+-  table[VCF::Direct][false][NCC::N][FMT::Byte] = Normal_ReadDirect<s8, 1>;
+-  table[VCF::Direct][false][NCC::N][FMT::UShort] = Normal_ReadDirect<u16, 1>;
+-  table[VCF::Direct][false][NCC::N][FMT::Short] = Normal_ReadDirect<s16, 1>;
+-  table[VCF::Direct][false][NCC::N][FMT::Float] = Normal_ReadDirect<float, 1>;
+-  table[VCF::Direct][false][NCC::N][FMT::InvalidFloat5] = Normal_ReadDirect<float, 1>;
+-  table[VCF::Direct][false][NCC::N][FMT::InvalidFloat6] = Normal_ReadDirect<float, 1>;
+-  table[VCF::Direct][false][NCC::N][FMT::InvalidFloat7] = Normal_ReadDirect<float, 1>;
+-  table[VCF::Direct][false][NCC::NTB][FMT::UByte] = Normal_ReadDirect<u8, 3>;
+-  table[VCF::Direct][false][NCC::NTB][FMT::Byte] = Normal_ReadDirect<s8, 3>;
+-  table[VCF::Direct][false][NCC::NTB][FMT::UShort] = Normal_ReadDirect<u16, 3>;
+-  table[VCF::Direct][false][NCC::NTB][FMT::Short] = Normal_ReadDirect<s16, 3>;
+-  table[VCF::Direct][false][NCC::NTB][FMT::Float] = Normal_ReadDirect<float, 3>;
+-  table[VCF::Direct][false][NCC::NTB][FMT::InvalidFloat5] = Normal_ReadDirect<float, 3>;
+-  table[VCF::Direct][false][NCC::NTB][FMT::InvalidFloat6] = Normal_ReadDirect<float, 3>;
+-  table[VCF::Direct][false][NCC::NTB][FMT::InvalidFloat7] = Normal_ReadDirect<float, 3>;
+-
+-  // Same as above, since there are no indices
+-  table[VCF::Direct][true][NCC::N][FMT::UByte] = Normal_ReadDirect<u8, 1>;
+-  table[VCF::Direct][true][NCC::N][FMT::Byte] = Normal_ReadDirect<s8, 1>;
+-  table[VCF::Direct][true][NCC::N][FMT::UShort] = Normal_ReadDirect<u16, 1>;
+-  table[VCF::Direct][true][NCC::N][FMT::Short] = Normal_ReadDirect<s16, 1>;
+-  table[VCF::Direct][true][NCC::N][FMT::Float] = Normal_ReadDirect<float, 1>;
+-  table[VCF::Direct][true][NCC::N][FMT::InvalidFloat5] = Normal_ReadDirect<float, 1>;
+-  table[VCF::Direct][true][NCC::N][FMT::InvalidFloat6] = Normal_ReadDirect<float, 1>;
+-  table[VCF::Direct][true][NCC::N][FMT::InvalidFloat7] = Normal_ReadDirect<float, 1>;
+-  table[VCF::Direct][true][NCC::NTB][FMT::UByte] = Normal_ReadDirect<u8, 3>;
+-  table[VCF::Direct][true][NCC::NTB][FMT::Byte] = Normal_ReadDirect<s8, 3>;
+-  table[VCF::Direct][true][NCC::NTB][FMT::UShort] = Normal_ReadDirect<u16, 3>;
+-  table[VCF::Direct][true][NCC::NTB][FMT::Short] = Normal_ReadDirect<s16, 3>;
+-  table[VCF::Direct][true][NCC::NTB][FMT::Float] = Normal_ReadDirect<float, 3>;
+-  table[VCF::Direct][true][NCC::NTB][FMT::InvalidFloat5] = Normal_ReadDirect<float, 3>;
+-  table[VCF::Direct][true][NCC::NTB][FMT::InvalidFloat6] = Normal_ReadDirect<float, 3>;
+-  table[VCF::Direct][true][NCC::NTB][FMT::InvalidFloat7] = Normal_ReadDirect<float, 3>;
+-
+-  table[VCF::Index8][false][NCC::N][FMT::UByte] = Normal_ReadIndex<u8, u8, 1>;
+-  table[VCF::Index8][false][NCC::N][FMT::Byte] = Normal_ReadIndex<u8, s8, 1>;
+-  table[VCF::Index8][false][NCC::N][FMT::UShort] = Normal_ReadIndex<u8, u16, 1>;
+-  table[VCF::Index8][false][NCC::N][FMT::Short] = Normal_ReadIndex<u8, s16, 1>;
+-  table[VCF::Index8][false][NCC::N][FMT::Float] = Normal_ReadIndex<u8, float, 1>;
+-  table[VCF::Index8][false][NCC::N][FMT::InvalidFloat5] = Normal_ReadIndex<u8, float, 1>;
+-  table[VCF::Index8][false][NCC::N][FMT::InvalidFloat6] = Normal_ReadIndex<u8, float, 1>;
+-  table[VCF::Index8][false][NCC::N][FMT::InvalidFloat7] = Normal_ReadIndex<u8, float, 1>;
+-  table[VCF::Index8][false][NCC::NTB][FMT::UByte] = Normal_ReadIndex<u8, u8, 3>;
+-  table[VCF::Index8][false][NCC::NTB][FMT::Byte] = Normal_ReadIndex<u8, s8, 3>;
+-  table[VCF::Index8][false][NCC::NTB][FMT::UShort] = Normal_ReadIndex<u8, u16, 3>;
+-  table[VCF::Index8][false][NCC::NTB][FMT::Short] = Normal_ReadIndex<u8, s16, 3>;
+-  table[VCF::Index8][false][NCC::NTB][FMT::Float] = Normal_ReadIndex<u8, float, 3>;
+-  table[VCF::Index8][false][NCC::NTB][FMT::InvalidFloat5] = Normal_ReadIndex<u8, float, 3>;
+-  table[VCF::Index8][false][NCC::NTB][FMT::InvalidFloat6] = Normal_ReadIndex<u8, float, 3>;
+-  table[VCF::Index8][false][NCC::NTB][FMT::InvalidFloat7] = Normal_ReadIndex<u8, float, 3>;
+-
+-  // Same for NormalComponentCount::N; differs for NTB
+-  table[VCF::Index8][true][NCC::N][FMT::UByte] = Normal_ReadIndex<u8, u8, 1>;
+-  table[VCF::Index8][true][NCC::N][FMT::Byte] = Normal_ReadIndex<u8, s8, 1>;
+-  table[VCF::Index8][true][NCC::N][FMT::UShort] = Normal_ReadIndex<u8, u16, 1>;
+-  table[VCF::Index8][true][NCC::N][FMT::Short] = Normal_ReadIndex<u8, s16, 1>;
+-  table[VCF::Index8][true][NCC::N][FMT::Float] = Normal_ReadIndex<u8, float, 1>;
+-  table[VCF::Index8][true][NCC::N][FMT::InvalidFloat5] = Normal_ReadIndex<u8, float, 1>;
+-  table[VCF::Index8][true][NCC::N][FMT::InvalidFloat6] = Normal_ReadIndex<u8, float, 1>;
+-  table[VCF::Index8][true][NCC::N][FMT::InvalidFloat7] = Normal_ReadIndex<u8, float, 1>;
+-  table[VCF::Index8][true][NCC::NTB][FMT::UByte] = Normal_ReadIndex_Indices3<u8, u8>;
+-  table[VCF::Index8][true][NCC::NTB][FMT::Byte] = Normal_ReadIndex_Indices3<u8, s8>;
+-  table[VCF::Index8][true][NCC::NTB][FMT::UShort] = Normal_ReadIndex_Indices3<u8, u16>;
+-  table[VCF::Index8][true][NCC::NTB][FMT::Short] = Normal_ReadIndex_Indices3<u8, s16>;
+-  table[VCF::Index8][true][NCC::NTB][FMT::Float] = Normal_ReadIndex_Indices3<u8, float>;
+-  table[VCF::Index8][true][NCC::NTB][FMT::InvalidFloat5] = Normal_ReadIndex_Indices3<u8, float>;
+-  table[VCF::Index8][true][NCC::NTB][FMT::InvalidFloat6] = Normal_ReadIndex_Indices3<u8, float>;
+-  table[VCF::Index8][true][NCC::NTB][FMT::InvalidFloat7] = Normal_ReadIndex_Indices3<u8, float>;
+-
+-  table[VCF::Index16][false][NCC::N][FMT::UByte] = Normal_ReadIndex<u16, u8, 1>;
+-  table[VCF::Index16][false][NCC::N][FMT::Byte] = Normal_ReadIndex<u16, s8, 1>;
+-  table[VCF::Index16][false][NCC::N][FMT::UShort] = Normal_ReadIndex<u16, u16, 1>;
+-  table[VCF::Index16][false][NCC::N][FMT::Short] = Normal_ReadIndex<u16, s16, 1>;
+-  table[VCF::Index16][false][NCC::N][FMT::Float] = Normal_ReadIndex<u16, float, 1>;
+-  table[VCF::Index16][false][NCC::N][FMT::InvalidFloat5] = Normal_ReadIndex<u16, float, 1>;
+-  table[VCF::Index16][false][NCC::N][FMT::InvalidFloat6] = Normal_ReadIndex<u16, float, 1>;
+-  table[VCF::Index16][false][NCC::N][FMT::InvalidFloat7] = Normal_ReadIndex<u16, float, 1>;
+-  table[VCF::Index16][false][NCC::NTB][FMT::UByte] = Normal_ReadIndex<u16, u8, 3>;
+-  table[VCF::Index16][false][NCC::NTB][FMT::Byte] = Normal_ReadIndex<u16, s8, 3>;
+-  table[VCF::Index16][false][NCC::NTB][FMT::UShort] = Normal_ReadIndex<u16, u16, 3>;
+-  table[VCF::Index16][false][NCC::NTB][FMT::Short] = Normal_ReadIndex<u16, s16, 3>;
+-  table[VCF::Index16][false][NCC::NTB][FMT::Float] = Normal_ReadIndex<u16, float, 3>;
+-  table[VCF::Index16][false][NCC::NTB][FMT::InvalidFloat5] = Normal_ReadIndex<u16, float, 3>;
+-  table[VCF::Index16][false][NCC::NTB][FMT::InvalidFloat6] = Normal_ReadIndex<u16, float, 3>;
+-  table[VCF::Index16][false][NCC::NTB][FMT::InvalidFloat7] = Normal_ReadIndex<u16, float, 3>;
+-
+-  // Same for NormalComponentCount::N; differs for NTB
+-  table[VCF::Index16][true][NCC::N][FMT::UByte] = Normal_ReadIndex<u16, u8, 1>;
+-  table[VCF::Index16][true][NCC::N][FMT::Byte] = Normal_ReadIndex<u16, s8, 1>;
+-  table[VCF::Index16][true][NCC::N][FMT::UShort] = Normal_ReadIndex<u16, u16, 1>;
+-  table[VCF::Index16][true][NCC::N][FMT::Short] = Normal_ReadIndex<u16, s16, 1>;
+-  table[VCF::Index16][true][NCC::N][FMT::Float] = Normal_ReadIndex<u16, float, 1>;
+-  table[VCF::Index16][true][NCC::N][FMT::InvalidFloat5] = Normal_ReadIndex<u16, float, 1>;
+-  table[VCF::Index16][true][NCC::N][FMT::InvalidFloat6] = Normal_ReadIndex<u16, float, 1>;
+-  table[VCF::Index16][true][NCC::N][FMT::InvalidFloat7] = Normal_ReadIndex<u16, float, 1>;
+-  table[VCF::Index16][true][NCC::NTB][FMT::UByte] = Normal_ReadIndex_Indices3<u16, u8>;
+-  table[VCF::Index16][true][NCC::NTB][FMT::Byte] = Normal_ReadIndex_Indices3<u16, s8>;
+-  table[VCF::Index16][true][NCC::NTB][FMT::UShort] = Normal_ReadIndex_Indices3<u16, u16>;
+-  table[VCF::Index16][true][NCC::NTB][FMT::Short] = Normal_ReadIndex_Indices3<u16, s16>;
+-  table[VCF::Index16][true][NCC::NTB][FMT::Float] = Normal_ReadIndex_Indices3<u16, float>;
+-  table[VCF::Index16][true][NCC::NTB][FMT::InvalidFloat5] = Normal_ReadIndex_Indices3<u16, float>;
+-  table[VCF::Index16][true][NCC::NTB][FMT::InvalidFloat6] = Normal_ReadIndex_Indices3<u16, float>;
+-  table[VCF::Index16][true][NCC::NTB][FMT::InvalidFloat7] = Normal_ReadIndex_Indices3<u16, float>;
+-
+-  return table;
+-}
++#include "VideoCommon/VertexLoader_NormalTabelle.h"
+ 
+-constexpr Types s_table_read_normal = InitializeTable();
+-}  // Anonymous namespace
++using namespace VtxTabelleNormal;
+ 
+ TPipelineFunction VertexLoader_Normal::GetFunction(VertexComponentFormat type,
+                                                    ComponentFormat format,
+diff --git a/Source/Core/VideoCommon/VertexLoader_NormalTabelle.h b/Source/Core/VideoCommon/VertexLoader_NormalTabelle.h
+new file mode 100644
+index 0000000..dc0008a
+--- /dev/null
++++ b/Source/Core/VideoCommon/VertexLoader_NormalTabelle.h
+@@ -0,0 +1,222 @@
++// WiiRecomp: Lese-Funktionen und Tabelle aus VertexLoader_Normal.cpp, damit auch der vorab
++// übersetzte Eckpunkt-Lader (VertexLoaderAOT.cpp) sie zur Übersetzungszeit benutzen kann.
++#pragma once
++
++#ifndef LOG_NORM
++#define LOG_NORM()
++#endif
++
++#include "VideoCommon/VertexLoader_Normal.h"
++#include <array>
++#include <type_traits>
++#include "Common/CommonTypes.h"
++#include "Common/EnumMap.h"
++#include "VideoCommon/VertexLoader.h"
++#include "VideoCommon/VertexLoaderManager.h"
++#include "VideoCommon/VertexLoaderUtils.h"
++
++namespace VtxTabelleNormal
++{
++namespace
++{
++template <typename T>
++constexpr float FracAdjust(T val)
++{
++  // auto const S8FRAC = 1.f / (1u << 6);
++  // auto const U8FRAC = 1.f / (1u << 7);
++  // auto const S16FRAC = 1.f / (1u << 14);
++  // auto const U16FRAC = 1.f / (1u << 15);
++
++  // TODO: is this right?
++  return val / float(1u << (sizeof(T) * 8 - std::is_signed_v<T> - 1));
++}
++
++template <>
++constexpr float FracAdjust(float val)
++{
++  return val;
++}
++
++template <typename T, u32 N, u32 Offset>
++void ReadIndirect(VertexLoader* loader, const T* data)
++{
++  static_assert(3 == N || 9 == N, "N is only sane as 3 or 9!");
++  static_assert(!(Offset != 0 && 9 == N), "N == 9 only makes sense if offset == 0");
++
++  for (u32 i = Offset; i < N + Offset; ++i)
++  {
++    const float value = FracAdjust(Common::FromBigEndian(data[i]));
++    if (loader->m_remaining == 0)
++    {
++      if (i < 3)
++        VertexLoaderManager::normal_cache[i] = value;
++      else if (i >= 3 && i < 6)
++        VertexLoaderManager::tangent_cache[i - 3] = value;
++      else if (i >= 6 && i < 9)
++        VertexLoaderManager::binormal_cache[i - 6] = value;
++    }
++    DataWrite(value);
++  }
++
++  LOG_NORM();
++}
++
++template <typename T, u32 N>
++void Normal_ReadDirect(VertexLoader* loader)
++{
++  const auto source = reinterpret_cast<const T*>(DataGetPosition());
++  ReadIndirect<T, N * 3, 0>(loader, source);
++  DataSkip<N * 3 * sizeof(T)>();
++}
++
++template <typename I, typename T, u32 N, u32 Offset>
++void Normal_ReadIndex_Offset(VertexLoader* loader)
++{
++  static_assert(std::is_unsigned_v<I>, "Only unsigned I is sane!");
++
++  const auto index = DataRead<I>();
++  const auto data =
++      reinterpret_cast<const T*>(VertexLoaderManager::cached_arraybases[CPArray::Normal] +
++                                 (index * g_main_cp_state.array_strides[CPArray::Normal]));
++  ReadIndirect<T, N * 3, Offset * 3>(loader, data);
++}
++
++template <typename I, typename T, u32 N>
++void Normal_ReadIndex(VertexLoader* loader)
++{
++  Normal_ReadIndex_Offset<I, T, N, 0>(loader);
++}
++
++template <typename I, typename T>
++void Normal_ReadIndex_Indices3(VertexLoader* loader)
++{
++  Normal_ReadIndex_Offset<I, T, 1, 0>(loader);
++  Normal_ReadIndex_Offset<I, T, 1, 1>(loader);
++  Normal_ReadIndex_Offset<I, T, 1, 2>(loader);
++}
++
++using Common::EnumMap;
++using Formats = EnumMap<TPipelineFunction, ComponentFormat::InvalidFloat7>;
++using Elements = EnumMap<Formats, NormalComponentCount::NTB>;
++using Indices = std::array<Elements, 2>;
++using Types = EnumMap<Indices, VertexComponentFormat::Index16>;
++
++consteval Types InitializeTable()
++{
++  Types table{};
++
++  using VCF = VertexComponentFormat;
++  using NCC = NormalComponentCount;
++  using FMT = ComponentFormat;
++
++  table[VCF::Direct][false][NCC::N][FMT::UByte] = Normal_ReadDirect<u8, 1>;
++  table[VCF::Direct][false][NCC::N][FMT::Byte] = Normal_ReadDirect<s8, 1>;
++  table[VCF::Direct][false][NCC::N][FMT::UShort] = Normal_ReadDirect<u16, 1>;
++  table[VCF::Direct][false][NCC::N][FMT::Short] = Normal_ReadDirect<s16, 1>;
++  table[VCF::Direct][false][NCC::N][FMT::Float] = Normal_ReadDirect<float, 1>;
++  table[VCF::Direct][false][NCC::N][FMT::InvalidFloat5] = Normal_ReadDirect<float, 1>;
++  table[VCF::Direct][false][NCC::N][FMT::InvalidFloat6] = Normal_ReadDirect<float, 1>;
++  table[VCF::Direct][false][NCC::N][FMT::InvalidFloat7] = Normal_ReadDirect<float, 1>;
++  table[VCF::Direct][false][NCC::NTB][FMT::UByte] = Normal_ReadDirect<u8, 3>;
++  table[VCF::Direct][false][NCC::NTB][FMT::Byte] = Normal_ReadDirect<s8, 3>;
++  table[VCF::Direct][false][NCC::NTB][FMT::UShort] = Normal_ReadDirect<u16, 3>;
++  table[VCF::Direct][false][NCC::NTB][FMT::Short] = Normal_ReadDirect<s16, 3>;
++  table[VCF::Direct][false][NCC::NTB][FMT::Float] = Normal_ReadDirect<float, 3>;
++  table[VCF::Direct][false][NCC::NTB][FMT::InvalidFloat5] = Normal_ReadDirect<float, 3>;
++  table[VCF::Direct][false][NCC::NTB][FMT::InvalidFloat6] = Normal_ReadDirect<float, 3>;
++  table[VCF::Direct][false][NCC::NTB][FMT::InvalidFloat7] = Normal_ReadDirect<float, 3>;
++
++  // Same as above, since there are no indices
++  table[VCF::Direct][true][NCC::N][FMT::UByte] = Normal_ReadDirect<u8, 1>;
++  table[VCF::Direct][true][NCC::N][FMT::Byte] = Normal_ReadDirect<s8, 1>;
++  table[VCF::Direct][true][NCC::N][FMT::UShort] = Normal_ReadDirect<u16, 1>;
++  table[VCF::Direct][true][NCC::N][FMT::Short] = Normal_ReadDirect<s16, 1>;
++  table[VCF::Direct][true][NCC::N][FMT::Float] = Normal_ReadDirect<float, 1>;
++  table[VCF::Direct][true][NCC::N][FMT::InvalidFloat5] = Normal_ReadDirect<float, 1>;
++  table[VCF::Direct][true][NCC::N][FMT::InvalidFloat6] = Normal_ReadDirect<float, 1>;
++  table[VCF::Direct][true][NCC::N][FMT::InvalidFloat7] = Normal_ReadDirect<float, 1>;
++  table[VCF::Direct][true][NCC::NTB][FMT::UByte] = Normal_ReadDirect<u8, 3>;
++  table[VCF::Direct][true][NCC::NTB][FMT::Byte] = Normal_ReadDirect<s8, 3>;
++  table[VCF::Direct][true][NCC::NTB][FMT::UShort] = Normal_ReadDirect<u16, 3>;
++  table[VCF::Direct][true][NCC::NTB][FMT::Short] = Normal_ReadDirect<s16, 3>;
++  table[VCF::Direct][true][NCC::NTB][FMT::Float] = Normal_ReadDirect<float, 3>;
++  table[VCF::Direct][true][NCC::NTB][FMT::InvalidFloat5] = Normal_ReadDirect<float, 3>;
++  table[VCF::Direct][true][NCC::NTB][FMT::InvalidFloat6] = Normal_ReadDirect<float, 3>;
++  table[VCF::Direct][true][NCC::NTB][FMT::InvalidFloat7] = Normal_ReadDirect<float, 3>;
++
++  table[VCF::Index8][false][NCC::N][FMT::UByte] = Normal_ReadIndex<u8, u8, 1>;
++  table[VCF::Index8][false][NCC::N][FMT::Byte] = Normal_ReadIndex<u8, s8, 1>;
++  table[VCF::Index8][false][NCC::N][FMT::UShort] = Normal_ReadIndex<u8, u16, 1>;
++  table[VCF::Index8][false][NCC::N][FMT::Short] = Normal_ReadIndex<u8, s16, 1>;
++  table[VCF::Index8][false][NCC::N][FMT::Float] = Normal_ReadIndex<u8, float, 1>;
++  table[VCF::Index8][false][NCC::N][FMT::InvalidFloat5] = Normal_ReadIndex<u8, float, 1>;
++  table[VCF::Index8][false][NCC::N][FMT::InvalidFloat6] = Normal_ReadIndex<u8, float, 1>;
++  table[VCF::Index8][false][NCC::N][FMT::InvalidFloat7] = Normal_ReadIndex<u8, float, 1>;
++  table[VCF::Index8][false][NCC::NTB][FMT::UByte] = Normal_ReadIndex<u8, u8, 3>;
++  table[VCF::Index8][false][NCC::NTB][FMT::Byte] = Normal_ReadIndex<u8, s8, 3>;
++  table[VCF::Index8][false][NCC::NTB][FMT::UShort] = Normal_ReadIndex<u8, u16, 3>;
++  table[VCF::Index8][false][NCC::NTB][FMT::Short] = Normal_ReadIndex<u8, s16, 3>;
++  table[VCF::Index8][false][NCC::NTB][FMT::Float] = Normal_ReadIndex<u8, float, 3>;
++  table[VCF::Index8][false][NCC::NTB][FMT::InvalidFloat5] = Normal_ReadIndex<u8, float, 3>;
++  table[VCF::Index8][false][NCC::NTB][FMT::InvalidFloat6] = Normal_ReadIndex<u8, float, 3>;
++  table[VCF::Index8][false][NCC::NTB][FMT::InvalidFloat7] = Normal_ReadIndex<u8, float, 3>;
++
++  // Same for NormalComponentCount::N; differs for NTB
++  table[VCF::Index8][true][NCC::N][FMT::UByte] = Normal_ReadIndex<u8, u8, 1>;
++  table[VCF::Index8][true][NCC::N][FMT::Byte] = Normal_ReadIndex<u8, s8, 1>;
++  table[VCF::Index8][true][NCC::N][FMT::UShort] = Normal_ReadIndex<u8, u16, 1>;
++  table[VCF::Index8][true][NCC::N][FMT::Short] = Normal_ReadIndex<u8, s16, 1>;
++  table[VCF::Index8][true][NCC::N][FMT::Float] = Normal_ReadIndex<u8, float, 1>;
++  table[VCF::Index8][true][NCC::N][FMT::InvalidFloat5] = Normal_ReadIndex<u8, float, 1>;
++  table[VCF::Index8][true][NCC::N][FMT::InvalidFloat6] = Normal_ReadIndex<u8, float, 1>;
++  table[VCF::Index8][true][NCC::N][FMT::InvalidFloat7] = Normal_ReadIndex<u8, float, 1>;
++  table[VCF::Index8][true][NCC::NTB][FMT::UByte] = Normal_ReadIndex_Indices3<u8, u8>;
++  table[VCF::Index8][true][NCC::NTB][FMT::Byte] = Normal_ReadIndex_Indices3<u8, s8>;
++  table[VCF::Index8][true][NCC::NTB][FMT::UShort] = Normal_ReadIndex_Indices3<u8, u16>;
++  table[VCF::Index8][true][NCC::NTB][FMT::Short] = Normal_ReadIndex_Indices3<u8, s16>;
++  table[VCF::Index8][true][NCC::NTB][FMT::Float] = Normal_ReadIndex_Indices3<u8, float>;
++  table[VCF::Index8][true][NCC::NTB][FMT::InvalidFloat5] = Normal_ReadIndex_Indices3<u8, float>;
++  table[VCF::Index8][true][NCC::NTB][FMT::InvalidFloat6] = Normal_ReadIndex_Indices3<u8, float>;
++  table[VCF::Index8][true][NCC::NTB][FMT::InvalidFloat7] = Normal_ReadIndex_Indices3<u8, float>;
++
++  table[VCF::Index16][false][NCC::N][FMT::UByte] = Normal_ReadIndex<u16, u8, 1>;
++  table[VCF::Index16][false][NCC::N][FMT::Byte] = Normal_ReadIndex<u16, s8, 1>;
++  table[VCF::Index16][false][NCC::N][FMT::UShort] = Normal_ReadIndex<u16, u16, 1>;
++  table[VCF::Index16][false][NCC::N][FMT::Short] = Normal_ReadIndex<u16, s16, 1>;
++  table[VCF::Index16][false][NCC::N][FMT::Float] = Normal_ReadIndex<u16, float, 1>;
++  table[VCF::Index16][false][NCC::N][FMT::InvalidFloat5] = Normal_ReadIndex<u16, float, 1>;
++  table[VCF::Index16][false][NCC::N][FMT::InvalidFloat6] = Normal_ReadIndex<u16, float, 1>;
++  table[VCF::Index16][false][NCC::N][FMT::InvalidFloat7] = Normal_ReadIndex<u16, float, 1>;
++  table[VCF::Index16][false][NCC::NTB][FMT::UByte] = Normal_ReadIndex<u16, u8, 3>;
++  table[VCF::Index16][false][NCC::NTB][FMT::Byte] = Normal_ReadIndex<u16, s8, 3>;
++  table[VCF::Index16][false][NCC::NTB][FMT::UShort] = Normal_ReadIndex<u16, u16, 3>;
++  table[VCF::Index16][false][NCC::NTB][FMT::Short] = Normal_ReadIndex<u16, s16, 3>;
++  table[VCF::Index16][false][NCC::NTB][FMT::Float] = Normal_ReadIndex<u16, float, 3>;
++  table[VCF::Index16][false][NCC::NTB][FMT::InvalidFloat5] = Normal_ReadIndex<u16, float, 3>;
++  table[VCF::Index16][false][NCC::NTB][FMT::InvalidFloat6] = Normal_ReadIndex<u16, float, 3>;
++  table[VCF::Index16][false][NCC::NTB][FMT::InvalidFloat7] = Normal_ReadIndex<u16, float, 3>;
++
++  // Same for NormalComponentCount::N; differs for NTB
++  table[VCF::Index16][true][NCC::N][FMT::UByte] = Normal_ReadIndex<u16, u8, 1>;
++  table[VCF::Index16][true][NCC::N][FMT::Byte] = Normal_ReadIndex<u16, s8, 1>;
++  table[VCF::Index16][true][NCC::N][FMT::UShort] = Normal_ReadIndex<u16, u16, 1>;
++  table[VCF::Index16][true][NCC::N][FMT::Short] = Normal_ReadIndex<u16, s16, 1>;
++  table[VCF::Index16][true][NCC::N][FMT::Float] = Normal_ReadIndex<u16, float, 1>;
++  table[VCF::Index16][true][NCC::N][FMT::InvalidFloat5] = Normal_ReadIndex<u16, float, 1>;
++  table[VCF::Index16][true][NCC::N][FMT::InvalidFloat6] = Normal_ReadIndex<u16, float, 1>;
++  table[VCF::Index16][true][NCC::N][FMT::InvalidFloat7] = Normal_ReadIndex<u16, float, 1>;
++  table[VCF::Index16][true][NCC::NTB][FMT::UByte] = Normal_ReadIndex_Indices3<u16, u8>;
++  table[VCF::Index16][true][NCC::NTB][FMT::Byte] = Normal_ReadIndex_Indices3<u16, s8>;
++  table[VCF::Index16][true][NCC::NTB][FMT::UShort] = Normal_ReadIndex_Indices3<u16, u16>;
++  table[VCF::Index16][true][NCC::NTB][FMT::Short] = Normal_ReadIndex_Indices3<u16, s16>;
++  table[VCF::Index16][true][NCC::NTB][FMT::Float] = Normal_ReadIndex_Indices3<u16, float>;
++  table[VCF::Index16][true][NCC::NTB][FMT::InvalidFloat5] = Normal_ReadIndex_Indices3<u16, float>;
++  table[VCF::Index16][true][NCC::NTB][FMT::InvalidFloat6] = Normal_ReadIndex_Indices3<u16, float>;
++  table[VCF::Index16][true][NCC::NTB][FMT::InvalidFloat7] = Normal_ReadIndex_Indices3<u16, float>;
++
++  return table;
++}
++
++constexpr Types s_table_read_normal = InitializeTable();
++}  // Anonymous namespace
++}  // namespace VtxTabelleNormal
+diff --git a/Source/Core/VideoCommon/VertexLoader_Position.cpp b/Source/Core/VideoCommon/VertexLoader_Position.cpp
+index 68f2d87..2dbe279 100644
+--- a/Source/Core/VideoCommon/VertexLoader_Position.cpp
++++ b/Source/Core/VideoCommon/VertexLoader_Position.cpp
+@@ -15,108 +15,9 @@
+ #include "VideoCommon/VertexLoaderUtils.h"
+ #include "VideoCommon/VideoCommon.h"
+ 
+-namespace
+-{
+-template <typename T>
+-constexpr float PosScale(T val, float scale)
+-{
+-  return val * scale;
+-}
+-
+-template <>
+-constexpr float PosScale(float val, float /* scale */)
+-{
+-  return val;
+-}
+-
+-template <typename T, int N>
+-void Pos_ReadDirect(VertexLoader* loader)
+-{
+-  static_assert(N <= 3, "N > 3 is not sane!");
+-  const auto scale = loader->m_posScale;
+-
+-  for (int i = 0; i < N; ++i)
+-  {
+-    const float value = PosScale(DataRead<T>(), scale);
+-    if (loader->m_remaining < 3)
+-      VertexLoaderManager::position_cache[loader->m_remaining][i] = value;
+-    DataWrite(value);
+-  }
+-
+-  LOG_VTX();
+-}
+-
+-template <typename I, typename T, int N>
+-void Pos_ReadIndex(VertexLoader* loader)
+-{
+-  static_assert(std::is_unsigned<I>::value, "Only unsigned I is sane!");
+-  static_assert(N <= 3, "N > 3 is not sane!");
+-
+-  const auto index = DataRead<I>();
+-  loader->m_vertexSkip = index == std::numeric_limits<I>::max();
+-  const auto data =
+-      reinterpret_cast<const T*>(VertexLoaderManager::cached_arraybases[CPArray::Position] +
+-                                 (index * g_main_cp_state.array_strides[CPArray::Position]));
+-  const auto scale = loader->m_posScale;
+-
+-  for (int i = 0; i < N; ++i)
+-  {
+-    const float value = PosScale(Common::FromBigEndian(data[i]), scale);
+-    if (loader->m_remaining < 3 && !loader->m_vertexSkip)
+-      VertexLoaderManager::position_cache[loader->m_remaining][i] = value;
+-    DataWrite(value);
+-  }
+-
+-  LOG_VTX();
+-}
+-
+-using ComponentCountRow = Common::EnumMap<TPipelineFunction, CoordComponentCount::XYZ>;
+-using ComponentFormatTable = Common::EnumMap<ComponentCountRow, ComponentFormat::InvalidFloat7>;
+-using Table = Common::EnumMap<ComponentFormatTable, VertexComponentFormat::Index16>;
++#include "VideoCommon/VertexLoader_PositionTabelle.h"
+ 
+-constexpr Table s_table_read_position = {
+-    ComponentFormatTable({
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-    }),
+-    ComponentFormatTable({
+-        ComponentCountRow(Pos_ReadDirect<u8, 2>, Pos_ReadDirect<u8, 3>),
+-        ComponentCountRow(Pos_ReadDirect<s8, 2>, Pos_ReadDirect<s8, 3>),
+-        ComponentCountRow(Pos_ReadDirect<u16, 2>, Pos_ReadDirect<u16, 3>),
+-        ComponentCountRow(Pos_ReadDirect<s16, 2>, Pos_ReadDirect<s16, 3>),
+-        ComponentCountRow(Pos_ReadDirect<float, 2>, Pos_ReadDirect<float, 3>),
+-        ComponentCountRow(Pos_ReadDirect<float, 2>, Pos_ReadDirect<float, 3>),
+-        ComponentCountRow(Pos_ReadDirect<float, 2>, Pos_ReadDirect<float, 3>),
+-        ComponentCountRow(Pos_ReadDirect<float, 2>, Pos_ReadDirect<float, 3>),
+-    }),
+-    ComponentFormatTable({
+-        ComponentCountRow(Pos_ReadIndex<u8, u8, 2>, Pos_ReadIndex<u8, u8, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u8, s8, 2>, Pos_ReadIndex<u8, s8, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u8, u16, 2>, Pos_ReadIndex<u8, u16, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u8, s16, 2>, Pos_ReadIndex<u8, s16, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u8, float, 2>, Pos_ReadIndex<u8, float, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u8, float, 2>, Pos_ReadIndex<u8, float, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u8, float, 2>, Pos_ReadIndex<u8, float, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u8, float, 2>, Pos_ReadIndex<u8, float, 3>),
+-    }),
+-    ComponentFormatTable({
+-        ComponentCountRow(Pos_ReadIndex<u16, u8, 2>, Pos_ReadIndex<u16, u8, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u16, s8, 2>, Pos_ReadIndex<u16, s8, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u16, u16, 2>, Pos_ReadIndex<u16, u16, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u16, s16, 2>, Pos_ReadIndex<u16, s16, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u16, float, 2>, Pos_ReadIndex<u16, float, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u16, float, 2>, Pos_ReadIndex<u16, float, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u16, float, 2>, Pos_ReadIndex<u16, float, 3>),
+-        ComponentCountRow(Pos_ReadIndex<u16, float, 2>, Pos_ReadIndex<u16, float, 3>),
+-    }),
+-};
+-}  // Anonymous namespace
++using namespace VtxTabellePosition;
+ 
+ TPipelineFunction VertexLoader_Position::GetFunction(VertexComponentFormat type,
+                                                      ComponentFormat format,
+diff --git a/Source/Core/VideoCommon/VertexLoader_PositionTabelle.h b/Source/Core/VideoCommon/VertexLoader_PositionTabelle.h
+new file mode 100644
+index 0000000..6458034
+--- /dev/null
++++ b/Source/Core/VideoCommon/VertexLoader_PositionTabelle.h
+@@ -0,0 +1,120 @@
++// WiiRecomp: Lese-Funktionen und Tabelle aus VertexLoader_Position.cpp, damit auch der vorab
++// übersetzte Eckpunkt-Lader (VertexLoaderAOT.cpp) sie zur Übersetzungszeit benutzen kann.
++#pragma once
++
++#include "VideoCommon/VertexLoader_Position.h"
++#include <limits>
++#include <type_traits>
++#include "Common/CommonTypes.h"
++#include "Common/EnumMap.h"
++#include "Common/Swap.h"
++#include "VideoCommon/VertexLoader.h"
++#include "VideoCommon/VertexLoaderManager.h"
++#include "VideoCommon/VertexLoaderUtils.h"
++#include "VideoCommon/VideoCommon.h"
++
++namespace VtxTabellePosition
++{
++namespace
++{
++template <typename T>
++constexpr float PosScale(T val, float scale)
++{
++  return val * scale;
++}
++
++template <>
++constexpr float PosScale(float val, float /* scale */)
++{
++  return val;
++}
++
++template <typename T, int N>
++void Pos_ReadDirect(VertexLoader* loader)
++{
++  static_assert(N <= 3, "N > 3 is not sane!");
++  const auto scale = loader->m_posScale;
++
++  for (int i = 0; i < N; ++i)
++  {
++    const float value = PosScale(DataRead<T>(), scale);
++    if (loader->m_remaining < 3)
++      VertexLoaderManager::position_cache[loader->m_remaining][i] = value;
++    DataWrite(value);
++  }
++
++  LOG_VTX();
++}
++
++template <typename I, typename T, int N>
++void Pos_ReadIndex(VertexLoader* loader)
++{
++  static_assert(std::is_unsigned<I>::value, "Only unsigned I is sane!");
++  static_assert(N <= 3, "N > 3 is not sane!");
++
++  const auto index = DataRead<I>();
++  loader->m_vertexSkip = index == std::numeric_limits<I>::max();
++  const auto data =
++      reinterpret_cast<const T*>(VertexLoaderManager::cached_arraybases[CPArray::Position] +
++                                 (index * g_main_cp_state.array_strides[CPArray::Position]));
++  const auto scale = loader->m_posScale;
++
++  for (int i = 0; i < N; ++i)
++  {
++    const float value = PosScale(Common::FromBigEndian(data[i]), scale);
++    if (loader->m_remaining < 3 && !loader->m_vertexSkip)
++      VertexLoaderManager::position_cache[loader->m_remaining][i] = value;
++    DataWrite(value);
++  }
++
++  LOG_VTX();
++}
++
++using ComponentCountRow = Common::EnumMap<TPipelineFunction, CoordComponentCount::XYZ>;
++using ComponentFormatTable = Common::EnumMap<ComponentCountRow, ComponentFormat::InvalidFloat7>;
++using Table = Common::EnumMap<ComponentFormatTable, VertexComponentFormat::Index16>;
++
++constexpr Table s_table_read_position = {
++    ComponentFormatTable({
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++    }),
++    ComponentFormatTable({
++        ComponentCountRow(Pos_ReadDirect<u8, 2>, Pos_ReadDirect<u8, 3>),
++        ComponentCountRow(Pos_ReadDirect<s8, 2>, Pos_ReadDirect<s8, 3>),
++        ComponentCountRow(Pos_ReadDirect<u16, 2>, Pos_ReadDirect<u16, 3>),
++        ComponentCountRow(Pos_ReadDirect<s16, 2>, Pos_ReadDirect<s16, 3>),
++        ComponentCountRow(Pos_ReadDirect<float, 2>, Pos_ReadDirect<float, 3>),
++        ComponentCountRow(Pos_ReadDirect<float, 2>, Pos_ReadDirect<float, 3>),
++        ComponentCountRow(Pos_ReadDirect<float, 2>, Pos_ReadDirect<float, 3>),
++        ComponentCountRow(Pos_ReadDirect<float, 2>, Pos_ReadDirect<float, 3>),
++    }),
++    ComponentFormatTable({
++        ComponentCountRow(Pos_ReadIndex<u8, u8, 2>, Pos_ReadIndex<u8, u8, 3>),
++        ComponentCountRow(Pos_ReadIndex<u8, s8, 2>, Pos_ReadIndex<u8, s8, 3>),
++        ComponentCountRow(Pos_ReadIndex<u8, u16, 2>, Pos_ReadIndex<u8, u16, 3>),
++        ComponentCountRow(Pos_ReadIndex<u8, s16, 2>, Pos_ReadIndex<u8, s16, 3>),
++        ComponentCountRow(Pos_ReadIndex<u8, float, 2>, Pos_ReadIndex<u8, float, 3>),
++        ComponentCountRow(Pos_ReadIndex<u8, float, 2>, Pos_ReadIndex<u8, float, 3>),
++        ComponentCountRow(Pos_ReadIndex<u8, float, 2>, Pos_ReadIndex<u8, float, 3>),
++        ComponentCountRow(Pos_ReadIndex<u8, float, 2>, Pos_ReadIndex<u8, float, 3>),
++    }),
++    ComponentFormatTable({
++        ComponentCountRow(Pos_ReadIndex<u16, u8, 2>, Pos_ReadIndex<u16, u8, 3>),
++        ComponentCountRow(Pos_ReadIndex<u16, s8, 2>, Pos_ReadIndex<u16, s8, 3>),
++        ComponentCountRow(Pos_ReadIndex<u16, u16, 2>, Pos_ReadIndex<u16, u16, 3>),
++        ComponentCountRow(Pos_ReadIndex<u16, s16, 2>, Pos_ReadIndex<u16, s16, 3>),
++        ComponentCountRow(Pos_ReadIndex<u16, float, 2>, Pos_ReadIndex<u16, float, 3>),
++        ComponentCountRow(Pos_ReadIndex<u16, float, 2>, Pos_ReadIndex<u16, float, 3>),
++        ComponentCountRow(Pos_ReadIndex<u16, float, 2>, Pos_ReadIndex<u16, float, 3>),
++        ComponentCountRow(Pos_ReadIndex<u16, float, 2>, Pos_ReadIndex<u16, float, 3>),
++    }),
++};
++}  // Anonymous namespace
++}  // namespace VtxTabellePosition
+diff --git a/Source/Core/VideoCommon/VertexLoader_TextCoord.cpp b/Source/Core/VideoCommon/VertexLoader_TextCoord.cpp
+index b6209a6..25c6165 100644
+--- a/Source/Core/VideoCommon/VertexLoader_TextCoord.cpp
++++ b/Source/Core/VideoCommon/VertexLoader_TextCoord.cpp
+@@ -12,100 +12,9 @@
+ #include "VideoCommon/VertexLoaderManager.h"
+ #include "VideoCommon/VertexLoaderUtils.h"
+ 
+-namespace
+-{
+-void TexCoord_Read_Dummy(VertexLoader* loader)
+-{
+-  loader->m_tcIndex++;
+-}
+-
+-template <typename T>
+-constexpr float TCScale(T val, float scale)
+-{
+-  return val * scale;
+-}
+-
+-template <>
+-constexpr float TCScale(float val, float /* scale */)
+-{
+-  return val;
+-}
+-
+-template <typename T, int N>
+-void TexCoord_ReadDirect(VertexLoader* loader)
+-{
+-  const auto scale = loader->m_tcScale[loader->m_tcIndex];
+-
+-  for (int i = 0; i != N; ++i)
+-    DataWrite(TCScale(DataRead<T>(), scale));
+-
+-  ++loader->m_tcIndex;
+-}
+-
+-template <typename I, typename T, int N>
+-void TexCoord_ReadIndex(VertexLoader* loader)
+-{
+-  static_assert(std::is_unsigned<I>::value, "Only unsigned I is sane!");
+-
+-  const auto index = DataRead<I>();
+-  const auto data = reinterpret_cast<const T*>(
+-      VertexLoaderManager::cached_arraybases[CPArray::TexCoord0 + loader->m_tcIndex] +
+-      (index * g_main_cp_state.array_strides[CPArray::TexCoord0 + loader->m_tcIndex]));
+-  const auto scale = loader->m_tcScale[loader->m_tcIndex];
+-
+-  for (int i = 0; i != N; ++i)
+-    DataWrite(TCScale(Common::FromBigEndian(data[i]), scale));
+-
+-  ++loader->m_tcIndex;
+-}
+-
+-using ComponentCountRow = Common::EnumMap<TPipelineFunction, TexComponentCount::ST>;
+-using ComponentFormatTable = Common::EnumMap<ComponentCountRow, ComponentFormat::InvalidFloat7>;
+-using Table = Common::EnumMap<ComponentFormatTable, VertexComponentFormat::Index16>;
++#include "VideoCommon/VertexLoader_TextCoordTabelle.h"
+ 
+-constexpr Table s_table_read_tex_coord = {
+-    ComponentFormatTable({
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-        ComponentCountRow(nullptr, nullptr),
+-    }),
+-    ComponentFormatTable({
+-        ComponentCountRow(TexCoord_ReadDirect<u8, 1>, TexCoord_ReadDirect<u8, 2>),
+-        ComponentCountRow(TexCoord_ReadDirect<s8, 1>, TexCoord_ReadDirect<s8, 2>),
+-        ComponentCountRow(TexCoord_ReadDirect<u16, 1>, TexCoord_ReadDirect<u16, 2>),
+-        ComponentCountRow(TexCoord_ReadDirect<s16, 1>, TexCoord_ReadDirect<s16, 2>),
+-        ComponentCountRow(TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>),
+-        ComponentCountRow(TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>),
+-        ComponentCountRow(TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>),
+-        ComponentCountRow(TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>),
+-    }),
+-    ComponentFormatTable({
+-        ComponentCountRow(TexCoord_ReadIndex<u8, u8, 1>, TexCoord_ReadIndex<u8, u8, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u8, s8, 1>, TexCoord_ReadIndex<u8, s8, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u8, u16, 1>, TexCoord_ReadIndex<u8, u16, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u8, s16, 1>, TexCoord_ReadIndex<u8, s16, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>),
+-    }),
+-    ComponentFormatTable({
+-        ComponentCountRow(TexCoord_ReadIndex<u16, u8, 1>, TexCoord_ReadIndex<u16, u8, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u16, s8, 1>, TexCoord_ReadIndex<u16, s8, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u16, u16, 1>, TexCoord_ReadIndex<u16, u16, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u16, s16, 1>, TexCoord_ReadIndex<u16, s16, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>),
+-        ComponentCountRow(TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>),
+-    }),
+-};
+-}  // Anonymous namespace
++using namespace VtxTabelleTextCoord;
+ 
+ TPipelineFunction VertexLoader_TextCoord::GetFunction(VertexComponentFormat type,
+                                                       ComponentFormat format,
+diff --git a/Source/Core/VideoCommon/VertexLoader_TextCoordTabelle.h b/Source/Core/VideoCommon/VertexLoader_TextCoordTabelle.h
+new file mode 100644
+index 0000000..b072f86
+--- /dev/null
++++ b/Source/Core/VideoCommon/VertexLoader_TextCoordTabelle.h
+@@ -0,0 +1,109 @@
++// WiiRecomp: Lese-Funktionen und Tabelle aus VertexLoader_TextCoord.cpp, damit auch der vorab
++// übersetzte Eckpunkt-Lader (VertexLoaderAOT.cpp) sie zur Übersetzungszeit benutzen kann.
++#pragma once
++
++#include "VideoCommon/VertexLoader_TextCoord.h"
++#include <type_traits>
++#include "Common/CommonTypes.h"
++#include "Common/Swap.h"
++#include "VideoCommon/VertexLoader.h"
++#include "VideoCommon/VertexLoaderManager.h"
++#include "VideoCommon/VertexLoaderUtils.h"
++
++namespace VtxTabelleTextCoord
++{
++namespace
++{
++void TexCoord_Read_Dummy(VertexLoader* loader)
++{
++  loader->m_tcIndex++;
++}
++
++template <typename T>
++constexpr float TCScale(T val, float scale)
++{
++  return val * scale;
++}
++
++template <>
++constexpr float TCScale(float val, float /* scale */)
++{
++  return val;
++}
++
++template <typename T, int N>
++void TexCoord_ReadDirect(VertexLoader* loader)
++{
++  const auto scale = loader->m_tcScale[loader->m_tcIndex];
++
++  for (int i = 0; i != N; ++i)
++    DataWrite(TCScale(DataRead<T>(), scale));
++
++  ++loader->m_tcIndex;
++}
++
++template <typename I, typename T, int N>
++void TexCoord_ReadIndex(VertexLoader* loader)
++{
++  static_assert(std::is_unsigned<I>::value, "Only unsigned I is sane!");
++
++  const auto index = DataRead<I>();
++  const auto data = reinterpret_cast<const T*>(
++      VertexLoaderManager::cached_arraybases[CPArray::TexCoord0 + loader->m_tcIndex] +
++      (index * g_main_cp_state.array_strides[CPArray::TexCoord0 + loader->m_tcIndex]));
++  const auto scale = loader->m_tcScale[loader->m_tcIndex];
++
++  for (int i = 0; i != N; ++i)
++    DataWrite(TCScale(Common::FromBigEndian(data[i]), scale));
++
++  ++loader->m_tcIndex;
++}
++
++using ComponentCountRow = Common::EnumMap<TPipelineFunction, TexComponentCount::ST>;
++using ComponentFormatTable = Common::EnumMap<ComponentCountRow, ComponentFormat::InvalidFloat7>;
++using Table = Common::EnumMap<ComponentFormatTable, VertexComponentFormat::Index16>;
++
++constexpr Table s_table_read_tex_coord = {
++    ComponentFormatTable({
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++        ComponentCountRow(nullptr, nullptr),
++    }),
++    ComponentFormatTable({
++        ComponentCountRow(TexCoord_ReadDirect<u8, 1>, TexCoord_ReadDirect<u8, 2>),
++        ComponentCountRow(TexCoord_ReadDirect<s8, 1>, TexCoord_ReadDirect<s8, 2>),
++        ComponentCountRow(TexCoord_ReadDirect<u16, 1>, TexCoord_ReadDirect<u16, 2>),
++        ComponentCountRow(TexCoord_ReadDirect<s16, 1>, TexCoord_ReadDirect<s16, 2>),
++        ComponentCountRow(TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>),
++        ComponentCountRow(TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>),
++        ComponentCountRow(TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>),
++        ComponentCountRow(TexCoord_ReadDirect<float, 1>, TexCoord_ReadDirect<float, 2>),
++    }),
++    ComponentFormatTable({
++        ComponentCountRow(TexCoord_ReadIndex<u8, u8, 1>, TexCoord_ReadIndex<u8, u8, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u8, s8, 1>, TexCoord_ReadIndex<u8, s8, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u8, u16, 1>, TexCoord_ReadIndex<u8, u16, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u8, s16, 1>, TexCoord_ReadIndex<u8, s16, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u8, float, 1>, TexCoord_ReadIndex<u8, float, 2>),
++    }),
++    ComponentFormatTable({
++        ComponentCountRow(TexCoord_ReadIndex<u16, u8, 1>, TexCoord_ReadIndex<u16, u8, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u16, s8, 1>, TexCoord_ReadIndex<u16, s8, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u16, u16, 1>, TexCoord_ReadIndex<u16, u16, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u16, s16, 1>, TexCoord_ReadIndex<u16, s16, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>),
++        ComponentCountRow(TexCoord_ReadIndex<u16, float, 1>, TexCoord_ReadIndex<u16, float, 2>),
++    }),
++};
++}  // Anonymous namespace
++}  // namespace VtxTabelleTextCoord
 diff --git a/Source/Core/VideoCommon/WiiRecompZaehler.h b/Source/Core/VideoCommon/WiiRecompZaehler.h
 new file mode 100644
 index 0000000..d3dff2e

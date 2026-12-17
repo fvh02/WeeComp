@@ -86,16 +86,19 @@ bool ReadRecording(const std::string& path, Recording& rec)
 int main(int argc, char** argv)
 {
   bool with_ref = false;
-  if (argc > 1 && std::string(argv[1]) == "--pruefen")
+  while (argc > 1 && (std::string(argv[1]) == "--pruefen" || std::string(argv[1]) == "--opt"))
   {
-    with_ref = true;
+    if (std::string(argv[1]) == "--pruefen")
+      with_ref = true;
+    else
+      g_opt = true;
     ++argv;
     --argc;
   }
   if (argc < 4)
   {
     fmt::print(stderr,
-               "Aufruf: wiirecomp-gen [--pruefen] <spiel-id> <ausgabe-ordner> <aufzeichnung.bin|fehlt.txt>...\n");
+               "Aufruf: wiirecomp-gen [--pruefen] [--opt] <spiel-id> <ausgabe-ordner> <aufzeichnung.bin|fehlt.txt>...\n");
     return 1;
   }
   const std::string game_id = argv[1];

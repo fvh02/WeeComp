@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <fstream>
+#include <cstring>
+#include <map>
 #include <set>
 
 #include <fmt/format.h>
@@ -10,6 +12,10 @@
 #include "Common/GekkoDisassembler.h"
 #include "Core/PowerPC/PPCTables.h"
 #include "Core/WiiRecomp/WiiRecomp.h"
+
+// Opt-Weg (Seed "generator": ["fpr"], Aufruf --opt): Gleitkomma-Register als lokale Variablen, schnelle
+// Paired-Singles, Ausnahmeprüfung nur nach dem langsamen Speicherweg. Aus: Ausgabe wie bisher.
+bool g_opt = false;
 
 namespace WiiRecomp::Gen
 {
@@ -71,6 +77,9 @@ const std::set<std::string>& InlineNames()
 // Marker im Rohtext, werden nach der Register-Analyse ersetzt
 constexpr const char* FLUSH = "\x01FLUSH\x01";
 constexpr const char* RELOAD = "\x01RELOAD\x01";
+// nur Gleitkomma-Register (vor/nach Code, der ppc.ps selbst liest oder schreibt)
+constexpr const char* FFLUSH = "\x01" "FFLUSH\x01";
+constexpr const char* FRELOAD = "\x01" "FRELOAD\x01";
 
 void ReplaceAll(std::string& s, const std::string& from, const std::string& to)
 {
@@ -82,26 +91,51 @@ void ReplaceAll(std::string& s, const std::string& from, const std::string& to)
   }
 }
 
-// GPR-Zugriffe ppc.gpr[N] durch lokale Variablen gN ersetzen.
+// Registerzugriffe ppc.gpr[N] / ppc.ps[N] durch lokale Variablen gN / pN ersetzen.
+// Gleitkomma-Register nur, wenn der direkt übersetzte Code überwiegt (sonst kosten die
+// Rückschreib-/Lade-Paare um eingebettete Interpreter-Rümpfe mehr, als die Kopien sparen).
 std::string CacheRegisters(std::string body, bool* used_out)
 {
-  bool used[32] = {}, written[32] = {};
-  for (size_t pos = 0; (pos = body.find("ppc.gpr[", pos)) != std::string::npos;)
-  {
-    const size_t close = body.find(']', pos);
-    const int n = std::stoi(body.substr(pos + 8, close - pos - 8));
-    used[n] = true;
-    size_t after = close + 1;
-    while (after < body.size() && body[after] == ' ')
-      ++after;
-    if (after + 1 < body.size() && body[after] == '=' && body[after + 1] != '=')
-      written[n] = true;
-    pos = close;
-  }
+  bool used[32] = {}, written[32] = {}, fused[32] = {}, fwritten[32] = {};
+  auto scan = [&](const char* prefix, bool* u, bool* w, bool fp) {
+    const size_t len = std::strlen(prefix);
+    for (size_t pos = 0; (pos = body.find(prefix, pos)) != std::string::npos;)
+    {
+      const size_t close = body.find(']', pos);
+      const int n = std::stoi(body.substr(pos + len, close - pos - len));
+      u[n] = true;
+      size_t after = close + 1;
+      while (after < body.size() && body[after] == ' ')
+        ++after;
+      if (after + 1 < body.size() && body[after] == '=' && body[after + 1] != '=')
+        w[n] = true;
+      // ppc.ps[N].SetBoth / SetPS0 / SetPS1 / Fill, und als Ziel-Referenz an Fast::*
+      if (fp && (body.compare(after, 4, ".Set") == 0 || body.compare(after, 5, ".Fill") == 0 ||
+                 (pos >= 5 && body.compare(pos - 5, 5, "/*Z*/") == 0)))
+        w[n] = true;
+      pos = close;
+    }
+  };
+  scan("ppc.gpr[", used, written, false);
+  scan("ppc.ps[", fused, fwritten, true);
+  size_t zugriffe = 0, wechsel = 0;
+  for (size_t pos = 0; (pos = body.find("ppc.ps[", pos)) != std::string::npos; ++pos)
+    ++zugriffe;
+  // nur Wechsel im normalen Ablauf zählen (eingebettete reine FP-Rümpfe), nicht die seltenen Ausweichwege
+  for (size_t pos = 0; (pos = body.find("/*FW*/", pos)) != std::string::npos; ++pos)
+    ++wechsel;
+  ReplaceAll(body, "/*FW*/", "");
+  const bool fpr = g_opt && zugriffe > 0 && wechsel * 6 <= zugriffe;
+
   for (int n = 31; n >= 0; --n)
+  {
     if (used[n])
       ReplaceAll(body, fmt::format("ppc.gpr[{}]", n), fmt::format("g{}", n));
-  std::string flush, reload, prolog;
+    if (fpr && fused[n])
+      ReplaceAll(body, fmt::format("ppc.ps[{}]", n), fmt::format("p{}", n));
+  }
+  ReplaceAll(body, "/*Z*/", "");
+  std::string flush, reload, fflush, freload, prolog;
   for (int n = 0; n < 32; ++n)
   {
     if (written[n])
@@ -111,14 +145,48 @@ std::string CacheRegisters(std::string body, bool* used_out)
       reload += fmt::format("g{0} = ppc.gpr[{0}]; ", n);
       prolog += fmt::format("  u32 g{0} = ppc.gpr[{0}];\n", n);
     }
+    if (fpr && fwritten[n])
+      fflush += fmt::format("ppc.ps[{0}] = p{0}; ", n);
+    if (fpr && fused[n])
+    {
+      freload += fmt::format("p{0} = ppc.ps[{0}]; ", n);
+      prolog += fmt::format("  PowerPC::PairedSingle p{0} = ppc.ps[{0}];\n", n);
+    }
   }
-  ReplaceAll(body, FLUSH, flush);
-  ReplaceAll(body, RELOAD, reload);
+  ReplaceAll(body, FLUSH, flush + fflush);
+  ReplaceAll(body, RELOAD, reload + freload);
+  ReplaceAll(body, FFLUSH, fflush);
+  ReplaceAll(body, FRELOAD, freload);
   for (int n = 0; n < 32; ++n)
     used_out[n] = used[n];
   return prolog + body;
 }
 }  // namespace
+
+// Speicherzugriffe mit Merker x_slow: nur der langsame Weg (MMU, Ausrichtungsfehler) kann eine Ausnahme
+// auslösen. Auf dem schnellen Weg bleibt x_slow false, der Compiler streicht die Ausnahmeprüfung danach.
+static bool MitLangsamMerker(std::string& code)
+{
+  if (code.find("Load<") == std::string::npos && code.find("Store<") == std::string::npos)
+    return false;
+  for (const char* f : {"Load<", "Store<"})
+  {
+    const std::string fn = f;
+    for (size_t pos = 0; (pos = code.find(fn, pos)) != std::string::npos;)
+    {
+      const size_t auf = code.find(">(ppc, c, ", pos);
+      if (auf == std::string::npos)
+        break;
+      code.replace(pos, fn.size(), fn.substr(0, fn.size() - 1) + "S<");
+      const size_t a2 = code.find(">(ppc, c, ", pos) + 10;
+      code.insert(a2, "x_slow, ");
+      pos = a2;
+    }
+  }
+  ReplaceAll(code, "GenerateAlignmentException(ppc, ea);", "{ GenerateAlignmentException(ppc, ea); x_slow = true; }");
+  ReplaceAll(code, "!(ppc.Exceptions & EXCEPTION_DSI)", "(!x_slow || !(ppc.Exceptions & EXCEPTION_DSI))");
+  return true;
+}
 
 std::string Emitter::BlockBody(const BlockCode& b, bool native, BodyInfo& info_out)
 {
@@ -152,9 +220,44 @@ std::string Emitter::BlockBody(const BlockCode& b, bool native, BodyInfo& info_o
       body += fmt::format("  ppc.pc = {:#x}u;\n  ppc.npc = {:#x}u;\n", a, a + 4);
 
     std::optional<std::string> code = native ? EmitNative(inst, a) : std::nullopt;
-    if (code)
+    // Häufige Paired-Single-Befehle direkt (FastFP.h) auf den Registerkopien, genauer Rumpf außerhalb.
+    // /*Z*/ markiert das Zielregister als geschrieben (wird danach entfernt).
+    static const std::map<std::string, int> fast_ps = {{"ps_add", 0},  {"ps_sub", 1},  {"ps_mul", 2},
+                                                       {"ps_madd", 3}, {"ps_msub", 4}, {"ps_nmadd", 5},
+                                                       {"ps_nmsub", 6}};
+    static const std::map<std::string, std::pair<int, int>> merges = {
+        {"ps_merge00", {0, 0}}, {"ps_merge01", {0, 1}}, {"ps_merge10", {1, 0}}, {"ps_merge11", {1, 1}}};
+    bool skip_check = false;
+    bool langsam_merker = false;
+    if (g_opt && !code && native && !inst.Rc && merges.contains(info->opname))
     {
       ++m_stats.native;
+      const auto [x, y] = merges.at(info->opname);
+      body += fmt::format("  {{ const double x = ppc.ps[{}].PS{}AsDouble(), y = ppc.ps[{}].PS{}AsDouble(); "
+                          "ppc.ps[{}].SetBoth(x, y); }}\n",
+                          u32(inst.FA), x, u32(inst.FB), y, u32(inst.FD));
+      skip_check = true;
+    }
+    else if (g_opt && !code && native && !inst.Rc && fast_ps.contains(info->opname))
+    {
+      ++m_stats.native;
+      skip_check = true;
+      const int op = fast_ps.at(info->opname);
+      const u32 d = inst.FD, ra = inst.FA, rb = inst.FB, rc = inst.FC;
+      std::string aufruf =
+          op <= 1 ? fmt::format("Fast::AddSub<{}>(Fast::Frei(ppc), /*Z*/ppc.ps[{}], ppc.ps[{}], ppc.ps[{}])", op, d, ra, rb) :
+          op == 2 ? fmt::format("Fast::Mul(Fast::Frei(ppc), /*Z*/ppc.ps[{}], ppc.ps[{}], ppc.ps[{}])", d, ra, rc) :
+                    fmt::format("Fast::Madd<{}>(Fast::Frei(ppc), /*Z*/ppc.ps[{}], ppc.ps[{}], ppc.ps[{}], ppc.ps[{}])",
+                                op, d, ra, rb, rc);
+      body += fmt::format("  if (!{}) [[unlikely]]\n  {{\n    {}Slow_{}(ppc, c, UGeckoInstruction{{{:#010x}u}});{}\n"
+                          "  if (ppc.Exceptions & (EXCEPTION_DSI | EXCEPTION_PROGRAM)) [[unlikely]] "
+                          "{{ {}return ExitException(ppc, c, {:#x}u, {}); }}\n  }}\n",
+                          aufruf, FFLUSH, info->opname, inst.hex, FRELOAD, FLUSH, a, cycles);
+    }
+    else if (code)
+    {
+      ++m_stats.native;
+      langsam_merker = g_opt && MitLangsamMerker(*code);
       body += *code;
     }
     else if (native && (std::string(info->opname) == "psq_l" || std::string(info->opname) == "psq_lu" ||
@@ -163,6 +266,7 @@ std::string Emitter::BlockBody(const BlockCode& b, bool native, BodyInfo& info_o
       // Paired-Single laden/speichern: schneller Weg für GQR-Typ Float (wie Helper_(De)Quantize),
       // sonst Dolphins genauer Rumpf.
       ++m_stats.native;
+      const size_t psq_start = body.size();
       const std::string name = info->opname;
       const bool store = name.starts_with("psq_st");
       const bool update = name.ends_with("u");
@@ -202,10 +306,17 @@ std::string Emitter::BlockBody(const BlockCode& b, bool native, BodyInfo& info_o
       if (update)
         body += fmt::format("        ppc.gpr[{}] = ea;\n", u32(inst.RA));
       body += "      }\n    }\n    else\n    {\n";
-      body += fmt::format("      {}\n      {{ FastMMU m{{ppc, c}}; Inline::IC ic{{ppc, m}}; Inline::{}(ic, "
-                          "UGeckoInstruction{{{:#010x}u}}); }}\n      {}\n",
-                          FLUSH, name, inst.hex, RELOAD);
+      if (g_opt)
+        body += fmt::format("      {}\n      Slow_{}(ppc, c, UGeckoInstruction{{{:#010x}u}});\n      x_slow = true;\n      {}\n",
+                            FLUSH, name, inst.hex, RELOAD);
+      else
+        body += fmt::format("      {}\n      {{ FastMMU m{{ppc, c}}; Inline::IC ic{{ppc, m}}; Inline::{}(ic, "
+                            "UGeckoInstruction{{{:#010x}u}}); }}\n      {}\n",
+                            FLUSH, name, inst.hex, RELOAD);
       body += "    }\n  }\n";
+      std::string psq = body.substr(psq_start);
+      langsam_merker = g_opt && MitLangsamMerker(psq);
+      body.replace(psq_start, std::string::npos, psq);
     }
     else if (native && InlineNames().contains(info->opname))
     {
@@ -214,11 +325,15 @@ std::string Emitter::BlockBody(const BlockCode& b, bool native, BodyInfo& info_o
       const std::string name = info->opname;
       const bool pure = is_fp && !is_ls;
       // psq_l/psq_st greifen über FastMMU zu (protokolliert) und lesen/schreiben GPRs
-      if (!pure)
+      if (g_opt)
+        body += fmt::format("  {}{}\n", pure ? "/*FW*/" : "", pure ? FFLUSH : FLUSH);
+      else if (!pure)
         body += fmt::format("  {}\n", FLUSH);
       body += fmt::format("  {{ FastMMU m{{ppc, c}}; Inline::IC ic{{ppc, m}}; Inline::{}(ic, UGeckoInstruction{{{:#010x}u}}); }}\n",
                           name, inst.hex);
-      if (!pure)
+      if (g_opt)
+        body += fmt::format("  {}\n", pure ? FRELOAD : RELOAD);
+      else if (!pure)
         body += fmt::format("  {}\n", RELOAD);
     }
     else
@@ -237,7 +352,13 @@ std::string Emitter::BlockBody(const BlockCode& b, bool native, BodyInfo& info_o
       body += fmt::format("  {}g_ops[{}](*c.interp, UGeckoInstruction{{{:#010x}u}});\n  {}\n", FLUSH,
                           OpIndex(inst.hex), inst.hex, RELOAD);
     }
-    if (is_ls || is_fp)
+    if ((is_ls || is_fp) && !skip_check && langsam_merker)
+    {
+      body += fmt::format("  if (x_slow) [[unlikely]] {{ x_slow = false; if (ppc.Exceptions & (EXCEPTION_DSI | "
+                          "EXCEPTION_PROGRAM)) [[unlikely]] {{ {}return ExitException(ppc, c, {:#x}u, {}); }} }}\n",
+                          FLUSH, a, cycles);
+    }
+    else if ((is_ls || is_fp) && !skip_check)
     {
       body += fmt::format("  if (ppc.Exceptions & (EXCEPTION_DSI | EXCEPTION_PROGRAM)) [[unlikely]] "
                           "{{ {}return ExitException(ppc, c, {:#x}u, {}); }}\n",
@@ -309,6 +430,8 @@ std::string Emitter::EmitBlock(const BlockCode& b, bool native)
   bool used[32];
   std::string s = fmt::format("bool {}_{:08x}(PowerPC::PowerPCState& ppc, const Ctx& c)\n{{\n",
                               native ? "b" : "r", b.address);
+  if (g_opt)
+    s += "  bool x_slow = false;\n";
   s += CacheRegisters(std::move(body), used);
   return s + "}\n\n";
 }
@@ -742,6 +865,8 @@ std::string Emitter::EmitFunction(const Func& f, u32 fi, const std::vector<Block
   bool used[32];
   std::string s = fmt::format("bool {}(PowerPC::PowerPCState& ppc, const Ctx& c)\n{{\n", fname(fi));
   s += "  u32 x_pc = 0, x_cyc = 0;\n  bool chain_ok = ChainAllowed(ppc);\n";
+  if (g_opt)
+    s += "  bool x_slow = false;\n";
   s += CacheRegisters(std::move(body), used);
   return s + "}\n\n";
 }

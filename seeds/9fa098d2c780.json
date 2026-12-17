@@ -1,0 +1,84 @@
+{
+ "name": "Mario Kart Wii – experimental 3.0: CPU track and gx-alpha together",
+ "getestet": false,
+ "spiele": [
+  "RMCP01"
+ ],
+ "bausatz": {
+  "art": "lto",
+  "id": "lto-5ecfdc68d7dc"
+ },
+ "clang_min": 23,
+ "profil": {
+  "datei": "rmcp-1622547b71ee.profdata",
+  "sha256": "1622547b71ee59e95cdcb888c4dcc9456ba9a0e9357cfdf453751e05f796eaae",
+  "aufnahme": {
+   "build": "WeeComp Dolphin (Linux x86-64, -fprofile-generate) with the translated Mario Kart code of this build path",
+   "cpu": "CachedInterpreter + AOT, dual core, switches of this seed on",
+   "szenen": [
+    "race on Luigi Circuit: two drives (90 s and 60 s) with a random driver, unlimited speed"
+   ],
+   "zusammenfuehren": "llvm-profdata merge",
+   "hinweis": "race only; the old profile was recorded with different code and barely matched"
+  }
+ },
+ "steuerung": "gc",
+ "analyse": {
+  "rel_ladeadressen": "intern/analyse/module.go (RMCP01: StaticR.rel)"
+ },
+ "app": {
+  "cpu": "CachedInterpreter + AOT",
+  "dual_core": true,
+  "grafik": "Metal",
+  "fastmem": false,
+  "shader": "load cached shaders before starting, no asynchronous ubershaders",
+  "threads": "QoS user-interactive for CPU and video threads, helper threads utility (efficiency cores)",
+  "aufloesung": "1x",
+  "controller": "controller n = player n",
+  "leistungsanzeige": "off / short / detailed",
+  "thp_videos": "still: first bright frame of each video, then no more decoding",
+  "matrix": "PSMTXCopy/Concat/MultVec on a fast path (same arithmetic)",
+  "verkettung": "chain after blocks ending without a branch (mtmsr etc.)",
+  "pipelines": "shipped pipeline list compiled before the game starts",
+  "hintergrund": "background stripes (layout pane line0) not animated, nw4r::lyt::Pane::Animate at 80079290",
+  "generator": "floating-point registers kept in local variables, ps_add/sub/mul/madd family and ps_merge computed directly with fallback to the exact path, exception check only after the slow memory path",
+  "vertex_loader": "ahead-of-time loaders for the recorded formats, software loader for all others (WIIRECOMP_VTX=0 off)"
+ },
+ "ergebnis": {
+  "hinweis": "cpu-alpha-1.0.0 plus gx-alpha-1.0.0 (ahead-of-time vertex loaders)",
+  "apple_tv": "untested",
+  "datum": "2026-12-16"
+ },
+ "umgebung": {
+  "WIIRECOMP_NATIV": "1",
+  "WIIRECOMP_KETTE_ENDE": "1",
+  "WIIRECOMP_NEBEN": "1",
+  "WIIRECOMP_THP": "stand",
+  "WIIRECOMP_STILLSTAND": "80079290:line0"
+ },
+ "pipelines": {
+  "datei": "rmcp-pipelines-13dc197039b1.uidcache",
+  "sha256": "13dc197039b18aacd0b451558aa9196d168bf1b4585b8d17cdbf04cd9e5a7694",
+  "aufnahme": {
+   "build": "Dolphin (Linux x86-64) with the translated Mario Kart code",
+   "szenen": [
+    "title screen to Luigi Circuit through all menus",
+    "100 s of racing on Luigi Circuit"
+   ]
+  }
+ },
+ "generator": [
+  "fpr"
+ ],
+ "vertexformate": {
+  "datei": "rmcp-vtx-44f6f62d3449.txt",
+  "sha256": "44f6f62d344981aff728aa9bbd6ee48cdfcf89c9f749cc8ba8e099a062ad95b9",
+  "aufnahme": {
+   "build": "WeeComp Dolphin (Linux x86-64) with WIIRECOMP_VTX_AUFZEICHNEN",
+   "szenen": [
+    "boot, menus, cup selection, race start and race on Luigi Circuit"
+   ],
+   "formate": 150
+  }
+ }
+}

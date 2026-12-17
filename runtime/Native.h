@@ -133,6 +133,30 @@ template <typename T>
   StoreSlow<T>(ppc, c, ea, value);
 }
 
+// Wie Load/Store, setzt slow nur auf dem langsamen Weg (der Generator prüft Ausnahmen nur dann)
+template <typename T>
+[[gnu::always_inline]] inline T LoadS(PowerPC::PowerPCState& ppc, const Ctx& c, bool& slow, u32 ea)
+{
+  const u32 off = ea & (PowerPC::BAT_PAGE_SIZE - 1);
+  u8* page = HostPage(ppc, c, ea);
+  if (page && off <= PowerPC::BAT_PAGE_SIZE - sizeof(T)) [[likely]]
+    return LoadFrom<T>(page, off);
+  slow = true;
+  return LoadSlow<T>(ppc, c, ea);
+}
+
+template <typename T>
+[[gnu::always_inline]] inline void StoreS(PowerPC::PowerPCState& ppc, const Ctx& c, bool& slow, u32 ea,
+                                          Common::MakeAtLeastU32<T> value)
+{
+  const u32 off = ea & (PowerPC::BAT_PAGE_SIZE - 1);
+  u8* page = HostPage(ppc, c, ea);
+  if (page && off <= PowerPC::BAT_PAGE_SIZE - sizeof(T)) [[likely]]
+    return StoreTo<T>(page, off, static_cast<T>(value));
+  slow = true;
+  StoreSlow<T>(ppc, c, ea, value);
+}
+
 // Seiten-Cache einer Funktion: letzte 128-KB-Seite. Gültig, solange MSR und BATs gleich bleiben
 // (beides ändert sich nur über Interpreter-Aufrufe, danach wird der Cache verworfen).
 struct PageCache
@@ -194,6 +218,56 @@ namespace WiiRecomp::Inline
 {
 using FastMMU = WiiRecomp::Gen::FastMMU;
 }
+// Schnelle Gleitkommazahlen (Seed-Schalter -DWIIRECOMP_SCHNELL_FP=1): wie Dolphins JITs ohne FPSCR-Ausnahmen
+// und ohne die exakte Einfach-Rundung der FMA-Befehle. Überdeckt die gleichnamigen Funktionen aus
+// Interpreter_FPUtils.h für die eingebetteten Interpreter-Rümpfe (gleicher Namensraum, vorher deklariert).
+#ifndef WIIRECOMP_SCHNELL_FP
+#define WIIRECOMP_SCHNELL_FP 0  // aus: exakte Rundung wie Dolphin (per Seed einschaltbar)
+#endif
+#if WIIRECOMP_SCHNELL_FP
+namespace WiiRecomp::Inline
+{
+[[gnu::always_inline]] inline FPResult NI_add(PowerPC::PowerPCState&, double a, double b)
+{
+  FPResult r;
+  r.value = a + b;
+  return r;
+}
+[[gnu::always_inline]] inline FPResult NI_sub(PowerPC::PowerPCState&, double a, double b)
+{
+  FPResult r;
+  r.value = a - b;
+  return r;
+}
+[[gnu::always_inline]] inline FPResult NI_mul(PowerPC::PowerPCState&, double a, double b)
+{
+  FPResult r;
+  r.value = a * b;
+  return r;
+}
+[[gnu::always_inline]] inline FPResult NI_div(PowerPC::PowerPCState&, double a, double b)
+{
+  FPResult r;
+  r.value = a / b;
+  return r;
+}
+template <bool single>
+[[gnu::always_inline]] inline FPResult NI_madd(PowerPC::PowerPCState&, double a, double c, double b)
+{
+  FPResult r;
+  r.value = std::fma(a, single ? Force25Bit(c) : c, b);
+  return r;
+}
+template <bool single>
+[[gnu::always_inline]] inline FPResult NI_msub(PowerPC::PowerPCState&, double a, double c, double b)
+{
+  FPResult r;
+  r.value = std::fma(a, single ? Force25Bit(c) : c, -b);
+  return r;
+}
+}  // namespace WiiRecomp::Inline
+#endif
+
 #include "Core/WiiRecomp/InterpInline.h"
 
 namespace WiiRecomp::Gen
@@ -286,3 +360,4 @@ inline bool ExitEnd(PowerPC::PowerPCState& ppc, u32 cycles, u32 num_load_stores,
 
 // Schnellwege für SDK-Matrixfunktionen (vom Generator per Signatur eingesetzt)
 #include "Core/WiiRecomp/Mathe.h"
+#include "Core/WiiRecomp/FastFP.h"

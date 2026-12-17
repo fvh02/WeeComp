@@ -1,6 +1,7 @@
 // WiiRecomp: Laufzeitteil in Dolphin (Suche, Statistik, Ausstiege).
 #include "Core/WiiRecomp/WiiRecomp.h"
 #include "Core/WiiRecomp/Diagnose.h"
+#include "Core/WiiRecomp/Native.h"
 
 #include <algorithm>
 #include <unordered_map>
@@ -72,7 +73,9 @@ void Init()
   BuildHash(t);
   const char* chain_env = std::getenv("WIIRECOMP_VERKETTEN");
   g_chain = !ValidationEnabled() && !(chain_env && chain_env[0] == '0');
-  g_fp_status = ValidationEnabled() || Config::Get(Config::MAIN_FPRF);
+  // WIIRECOMP_FPSTATUS=0: Statusbits auch im Prüfmodus aus (prüft den schnellen Weg aus FastFP.h)
+  const char* fp_env = std::getenv("WIIRECOMP_FPSTATUS");
+  g_fp_status = (ValidationEnabled() && !(fp_env && fp_env[0] == '0')) || Config::Get(Config::MAIN_FPRF);
   if (const char* path = std::getenv("WIIRECOMP_FEHLT"))
     s_miss_file = std::fopen(path, "w");
   NOTICE_LOG_FMT(POWERPC, "WiiRecomp: {} vorübersetzte Blöcke für {}", t.count, t.game_id);
@@ -229,7 +232,8 @@ void Take(const PowerPC::PowerPCState& p, Snapshot& s)
   s.pc = p.pc;
   s.npc = p.npc;
   s.msr = p.msr.Hex;
-  s.fpscr = p.fpscr.Hex;
+  // ohne Statusbits vergleicht der Prüfmodus FPRF/FI/FR nicht (Dolphins Interpreter setzt sie immer)
+  s.fpscr = g_fp_status ? p.fpscr.Hex : p.fpscr.Hex & ~u32(FPRF_MASK | (1u << 17) | (1u << 18));
   s.exceptions = p.Exceptions;
   s.xer = p.GetXER().Hex;
   s.cr = p.cr.Get();
@@ -508,3 +512,18 @@ void SpinIdle(const Ctx& c)
   c.timing->Idle();
 }
 }  // namespace WiiRecomp
+
+// Genaue Interpreter-Rümpfe für den seltenen Weg (FastFP.h)
+namespace WiiRecomp::Gen
+{
+#define WR_SLOW(name)                                                                              \
+  void Slow_##name(PowerPC::PowerPCState& ppc, const Ctx& c, UGeckoInstruction inst)               \
+  {                                                                                                \
+    FastMMU m{ppc, c};                                                                             \
+    Inline::IC ic{ppc, m};                                                                         \
+    Inline::name(ic, inst);                                                                        \
+  }
+WR_SLOW(ps_add) WR_SLOW(ps_sub) WR_SLOW(ps_mul) WR_SLOW(ps_madd) WR_SLOW(ps_msub) WR_SLOW(ps_nmadd)
+WR_SLOW(ps_nmsub) WR_SLOW(psq_l) WR_SLOW(psq_lu) WR_SLOW(psq_st) WR_SLOW(psq_stu)
+#undef WR_SLOW
+}  // namespace WiiRecomp::Gen

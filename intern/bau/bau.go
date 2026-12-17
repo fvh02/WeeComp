@@ -19,7 +19,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -63,17 +65,19 @@ type Ereignis struct {
 var Schritte = []string{"Read game", "Find code", "Translate", "Compile", "Link", "Icon", "Package"}
 
 type Bausatz struct {
-	ID        string            `json:"id"`
-	Art       string            `json:"art"`
-	Compile   []string          `json:"compile"`
-	Link      []string          `json:"link"`
-	Eingaben  []string          `json:"eingaben"`
-	Ordner    string            `json:"-"`
-	Profil    string            `json:"-"` // PGO-Profil aus dem Seed ({PROFIL})
-	Cache     string            `json:"-"` // ThinLTO-Cache ({CACHE})
-	Seed      string            `json:"-"` // Hash des verwendeten Seeds
-	Umgebung  map[string]string `json:"-"` // aus dem Seed, für die App (Info.plist WRUmgebung)
-	Pipelines string            `json:"-"` // Pipeline-Liste aus dem Seed (<Spiel-ID>.uidcache in der App)
+	ID            string            `json:"id"`
+	Art           string            `json:"art"`
+	Compile       []string          `json:"compile"`
+	Link          []string          `json:"link"`
+	Eingaben      []string          `json:"eingaben"`
+	Ordner        string            `json:"-"`
+	Profil        string            `json:"-"` // PGO-Profil aus dem Seed ({PROFIL})
+	Cache         string            `json:"-"` // ThinLTO-Cache ({CACHE})
+	Seed          string            `json:"-"` // Hash des verwendeten Seeds
+	Umgebung      map[string]string `json:"-"` // aus dem Seed, für die App (Info.plist WRUmgebung)
+	Pipelines     string            `json:"-"` // Pipeline-Liste aus dem Seed (<Spiel-ID>.uidcache in der App)
+	Vertexformate string            `json:"-"` // gx-alpha: aufgezeichnete Eckpunkt-Formate aus dem Seed
+	GenOpt        bool              `json:"-"` // Seed "generator": ["fpr"] → weecomp-gen --opt
 }
 
 // BausatzLaden: „bausatz“ (normal) oder „bausatz-lto“ neben der Programmdatei
@@ -97,6 +101,54 @@ func (b *Bausatz) ersetzen(l []string, sdk string) []string {
 		out[i] = a
 	}
 	return out
+}
+
+// seedDatei: Zusatzdatei des Seeds (wie das Profil gesucht oder geladen); leer, wenn keine oder nicht ladbar
+func seedDatei(ctx context.Context, d *seed.Profil) string {
+	if d == nil {
+		return ""
+	}
+	p, err := seed.ProfilPfad(ctx, d,
+		[]string{filepath.Join(ProgrammOrdner(), "profile"), filepath.Join(Datenordner(), "profile")},
+		filepath.Join(Datenordner(), "profile"))
+	if err != nil {
+		return ""
+	}
+	return p
+}
+
+// gxFormateSchreiben (gx-alpha): aus den aufgezeichneten Eckpunkt-Formaten (je Zeile TVtxDesc low, high,
+// VAT g0, g1, g2 als Hex) die vorab übersetzten Eckpunkt-Lader erzeugen (wie werkzeuge/gx-formate.py)
+func gxFormateSchreiben(liste, ziel string) (int, error) {
+	d, err := os.ReadFile(liste)
+	if err != nil {
+		return 0, err
+	}
+	var b strings.Builder
+	b.WriteString("// Erzeugt von WeeComp – vorab übersetzte Eckpunkt-Lader (gx-alpha)\n#include <iterator>\n\n" +
+		"#include \"VideoCommon/VertexLoaderAOTStufen.h\"\n\nnamespace\n{\nconstexpr VertexLoaderAOT::Eintrag formate[] = {\n")
+	gesehen := map[string]bool{}
+	n := 0
+	for _, z := range strings.Split(string(d), "\n") {
+		f := strings.Fields(z)
+		if len(f) != 5 || gesehen[strings.Join(f, " ")] {
+			continue
+		}
+		for _, x := range f {
+			if _, err := strconv.ParseUint(x, 16, 32); err != nil {
+				return 0, fmt.Errorf("vertex formats: %q", z)
+			}
+		}
+		gesehen[strings.Join(f, " ")] = true
+		fmt.Fprintf(&b, "    WIIRECOMP_VTX_FORMAT(0x%su, 0x%su, 0x%su, 0x%su, 0x%su),\n", f[0], f[1], f[2], f[3], f[4])
+		n++
+	}
+	if n == 0 {
+		return 0, nil
+	}
+	b.WriteString("};\n}  // namespace\n\nnamespace VertexLoaderAOT\n{\nextern const Eintrag* const g_formate = formate;\n" +
+		"extern const std::size_t g_formate_anzahl = std::size(formate);\n}  // namespace VertexLoaderAOT\n")
+	return n, os.WriteFile(ziel, []byte(b.String()), 0o644)
 }
 
 // pipelinesPfad: Pipeline-Liste des Seeds (wie das Profil gesucht oder geladen); leer, wenn keine
@@ -150,6 +202,8 @@ func seedBausatz(ctx context.Context, id string, a *Auftrag) (*Bausatz, *seed.Se
 			kit.Seed = h
 			kit.Umgebung = s.Umgebung
 			kit.Pipelines = pipelinesPfad(ctx, s)
+			kit.Vertexformate = seedDatei(ctx, s.Vertexformate)
+			kit.GenOpt = slices.Contains(s.Generator, "fpr")
 			hinweis := ""
 			if s.Bausatz.ID != "" && kit.ID != s.Bausatz.ID {
 				hinweis = "kit differs from the seed"
@@ -164,6 +218,8 @@ func seedBausatz(ctx context.Context, id string, a *Auftrag) (*Bausatz, *seed.Se
 	kit.Seed = h
 	kit.Umgebung = s.Umgebung
 	kit.Pipelines = pipelinesPfad(ctx, s)
+	kit.Vertexformate = seedDatei(ctx, s.Vertexformate)
+	kit.GenOpt = slices.Contains(s.Generator, "fpr")
 	if grund != "" {
 		grund += ", using the normal kit (slower)"
 	} else if s.Bausatz.ID != "" && kit.ID != s.Bausatz.ID {
@@ -303,12 +359,21 @@ func Ausfuehren(ctx context.Context, a Auftrag, melden func(Ereignis)) (ipa stri
 	}
 	m(2, 0, "")
 	gen := filepath.Join(arbeit, "gen")
-	cmd := exec.CommandContext(ctx, filepath.Join(ProgrammOrdner(), exe("weecomp-gen")), id, gen, aufz)
+	genArgs := []string{id, gen, aufz}
+	if kit.GenOpt {
+		genArgs = append([]string{"--opt"}, genArgs...)
+	}
+	cmd := exec.CommandContext(ctx, filepath.Join(ProgrammOrdner(), exe("weecomp-gen")), genArgs...)
 	cmd.Dir = kit.Ordner // InterpInline.namen
 	versteckt(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("translate: %v %s", err, letzteZeile(out))
+	}
+	if kit.Vertexformate != "" {
+		if _, err := gxFormateSchreiben(kit.Vertexformate, filepath.Join(gen, "gx_formate.cpp")); err != nil {
+			return "", err
+		}
 	}
 	quellen, _ := filepath.Glob(filepath.Join(gen, "*.cpp"))
 	sort.Strings(quellen)

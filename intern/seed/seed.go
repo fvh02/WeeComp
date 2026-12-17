@@ -50,7 +50,13 @@ type Seed struct {
 	// Pipelines: Liste der Grafik-Pipelines (Dolphin-UID-Cache), die die App vor dem Start kompiliert;
 	// liegt wie das Profil im Release „seeds“
 	Pipelines *Profil `json:"pipelines,omitempty"`
-	Steuerung string  `json:"steuerung,omitempty"`
+	// Vertexformate (gx-alpha): auf dem Server aufgezeichnete Eckpunkt-Formate; WeeComp erzeugt daraus vorab
+	// übersetzte Eckpunkt-Lader (gx_formate.cpp). Liegt wie das Profil im Release „seeds“
+	Vertexformate *Profil `json:"vertexformate,omitempty"`
+	// Generator: Optionen des Übersetzers; "fpr" = Gleitkomma-Register als lokale Variablen, schnelle
+	// Paired-Singles (weecomp-gen --opt). Leer: Übersetzung wie bisher
+	Generator []string `json:"generator,omitempty"`
+	Steuerung string   `json:"steuerung,omitempty"`
 	// Umgebung: Umgebungsvariablen, die die App vor dem Start setzt (z. B. WIIRECOMP_THP)
 	Umgebung map[string]string `json:"umgebung,omitempty"`
 	// App und Analyse: dokumentierte Einstellungen des Weges (Teil des Hashs)
@@ -208,6 +214,9 @@ func holen(ctx context.Context, url string) ([]byte, error) {
 // Aktualisieren: Index und fehlende Seeds von GitHub in den Cache laden. Seeds, deren Inhalt nicht zum Namen
 // passt, werden verworfen; der Index wird erst geschrieben, wenn alle seine Seeds da sind.
 func Aktualisieren(ctx context.Context, cache string) error {
+	if os.Getenv("WEECOMP_SEEDS_OFFLINE") != "" { // nur mitgelieferte Seeds (Opt-Build, Tests)
+		return errors.New("offline")
+	}
 	ctx, stop := context.WithTimeout(ctx, 20*time.Second)
 	defer stop()
 	os.MkdirAll(cache, 0o755)
