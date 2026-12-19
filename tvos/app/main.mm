@@ -9,6 +9,8 @@
 #include <os/log.h>
 #include <algorithm>
 #include <array>
+#include <span>
+#include <string_view>
 #include <atomic>
 #include <fmt/format.h>
 #include <unordered_map>
@@ -94,7 +96,6 @@ struct Einstellungen
   }
 };
 
-// Controller-Belegung bei jedem Start passend zur Einstellung schreiben
 // Dolphin-Meldungen (z. B. ASSERT „Ignore and continue?“): Ohne eigenen Handler gilt auf tvOS „Nein“ und
 // Dolphin beendet die App. Wie ein Klick auf „Ja“ in Dolphin auf dem PC: protokollieren und weitermachen.
 static std::atomic<unsigned> g_dolphin_warnungen{0};
@@ -105,71 +106,254 @@ static bool DolphinMeldung(const char* titel, const char* text, bool, Common::Ms
   return true;
 }
 
+// Belegungstabellen je Steuerung: Anzeigename, ini-Schlüssel (mit ';' getrennt), Vorgabe-Ausdruck.
+// Eigene Belegungen liegen in NSUserDefaults „belegung<steuerung>“ (erster ini-Schlüssel → Ausdruck).
+struct Taste
+{
+  const char *name, *schluessel, *vorgabe;
+};
+static const Taste TASTEN_GC[] = {
+    {"A", "Buttons/A", "`Button A`"}, {"B", "Buttons/B", "`Button B`"},
+    {"X", "Buttons/X", "`Button X`"}, {"Y", "Buttons/Y", "`Button Y`"},
+    {"Z", "Buttons/Z", "`Shoulder R`"}, {"Start", "Buttons/Start", "`Menu`"},
+    {"L", "Triggers/L;Triggers/L-Analog", "`Trigger L`"}, {"R", "Triggers/R;Triggers/R-Analog", "`Trigger R`"},
+    {"Stick ↑", "Main Stick/Up", "`Left Y+`"}, {"Stick ↓", "Main Stick/Down", "`Left Y-`"},
+    {"Stick ←", "Main Stick/Left", "`Left X-`"}, {"Stick →", "Main Stick/Right", "`Left X+`"},
+    {"C-Stick ↑", "C-Stick/Up", "`Right Y+`"}, {"C-Stick ↓", "C-Stick/Down", "`Right Y-`"},
+    {"C-Stick ←", "C-Stick/Left", "`Right X-`"}, {"C-Stick →", "C-Stick/Right", "`Right X+`"},
+    {"Steuerkreuz ↑", "D-Pad/Up", "`Pad Up`"}, {"Steuerkreuz ↓", "D-Pad/Down", "`Pad Down`"},
+    {"Steuerkreuz ←", "D-Pad/Left", "`Pad Left`"}, {"Steuerkreuz →", "D-Pad/Right", "`Pad Right`"},
+};
+static const Taste TASTEN_NUNCHUK[] = {
+    {"A", "Buttons/A", "`Button A`"}, {"B", "Buttons/B", "`Trigger R`"},
+    {"1", "Buttons/1", "`Button X`"}, {"2", "Buttons/2", "`Button Y`"},
+    {"−", "Buttons/-", "`Options`"}, {"+", "Buttons/+", "`Menu`"}, {"Home", "Buttons/Home", "`Stick L`"},
+    {"Steuerkreuz ↑", "D-Pad/Up", "`Pad Up`"}, {"Steuerkreuz ↓", "D-Pad/Down", "`Pad Down`"},
+    {"Steuerkreuz ←", "D-Pad/Left", "`Pad Left`"}, {"Steuerkreuz →", "D-Pad/Right", "`Pad Right`"},
+    {"Zeiger ↑", "IR/Up", "`Right Y+`"}, {"Zeiger ↓", "IR/Down", "`Right Y-`"},
+    {"Zeiger ←", "IR/Left", "`Right X-`"}, {"Zeiger →", "IR/Right", "`Right X+`"},
+    {"Wiimote schütteln", "Shake/X;Shake/Y;Shake/Z", "`Button B`"},
+    {"C", "Nunchuk/Buttons/C", "`Shoulder L`"}, {"Z", "Nunchuk/Buttons/Z", "`Trigger L`"},
+    {"Nunchuk ↑", "Nunchuk/Stick/Up", "`Left Y+`"}, {"Nunchuk ↓", "Nunchuk/Stick/Down", "`Left Y-`"},
+    {"Nunchuk ←", "Nunchuk/Stick/Left", "`Left X-`"}, {"Nunchuk →", "Nunchuk/Stick/Right", "`Left X+`"},
+    {"Nunchuk schütteln", "Nunchuk/Shake/X;Nunchuk/Shake/Y;Nunchuk/Shake/Z", "`Shoulder R`"},
+};
+// Wiimote quer (z. B. Jump'n'Runs): 2 = springen, 1 = rennen, Steuerkreuz = linker Stick oder Pad
+static const Taste TASTEN_SEITLICH[] = {
+    {"2", "Buttons/2", "`Button A`"}, {"1", "Buttons/1", "`Button X`"},
+    {"A", "Buttons/A", "`Button B`"}, {"B", "Buttons/B", "`Trigger R`"},
+    {"−", "Buttons/-", "`Options`"}, {"+", "Buttons/+", "`Menu`"}, {"Home", "Buttons/Home", "`Stick L`"},
+    {"Steuerkreuz ↑", "D-Pad/Up", "`Pad Up` | `Left Y+`"}, {"Steuerkreuz ↓", "D-Pad/Down", "`Pad Down` | `Left Y-`"},
+    {"Steuerkreuz ←", "D-Pad/Left", "`Pad Left` | `Left X-`"}, {"Steuerkreuz →", "D-Pad/Right", "`Pad Right` | `Left X+`"},
+    {"Zeiger ↑", "IR/Up", "`Right Y+`"}, {"Zeiger ↓", "IR/Down", "`Right Y-`"},
+    {"Zeiger ←", "IR/Left", "`Right X-`"}, {"Zeiger →", "IR/Right", "`Right X+`"},
+    {"Schütteln", "Shake/X;Shake/Y;Shake/Z", "`Button Y`"},
+    {"Kippen ←", "Tilt/Left", "`Shoulder L`"}, {"Kippen →", "Tilt/Right", "`Shoulder R`"},
+};
+static std::span<const Taste> Tasten(NSInteger steuerung)
+{
+  switch (steuerung)
+  {
+  case STEUERUNG_GC: return TASTEN_GC;
+  case STEUERUNG_NUNCHUK: return TASTEN_NUNCHUK;
+  case STEUERUNG_SEITLICH: return TASTEN_SEITLICH;
+  }
+  return {};
+}
+
+// Controller-Eingänge (Namen aus runtime/tvos/GCController.mm) und ihre Anzeige
+static const char* const EINGAENGE[][2] = {
+    {"", "Keine"},
+    {"Button A", "A"}, {"Button B", "B"}, {"Button X", "X"}, {"Button Y", "Y"},
+    {"Shoulder L", "L1"}, {"Shoulder R", "R1"}, {"Trigger L", "L2"}, {"Trigger R", "R2"},
+    {"Stick L", "L3"}, {"Stick R", "R3"}, {"Menu", "Menü"}, {"Options", "Optionen"},
+    {"Pad Up", "Steuerkreuz ↑"}, {"Pad Down", "Steuerkreuz ↓"}, {"Pad Left", "Steuerkreuz ←"}, {"Pad Right", "Steuerkreuz →"},
+    {"Left Y+", "Linker Stick ↑"}, {"Left Y-", "Linker Stick ↓"}, {"Left X-", "Linker Stick ←"}, {"Left X+", "Linker Stick →"},
+    {"Right Y+", "Rechter Stick ↑"}, {"Right Y-", "Rechter Stick ↓"}, {"Right X-", "Rechter Stick ←"}, {"Right X+", "Rechter Stick →"},
+};
+static NSString* AusdruckFuer(int eingang)
+{
+  return eingang ? [NSString stringWithFormat:@"`%s`", EINGAENGE[eingang][0]] : @"";
+}
+// „`Pad Up` | `Left Y+`“ → „Steuerkreuz ↑ / Linker Stick ↑“
+static NSString* AusdruckAnzeige(NSString* ausdruck)
+{
+  NSMutableArray* teile = [NSMutableArray array];
+  for (NSString* t in [ausdruck componentsSeparatedByString:@"|"])
+  {
+    NSString* n = [t stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" `"]];
+    if (!n.length)
+      continue;
+    NSString* anzeige = n;
+    for (auto& e : EINGAENGE)
+      if (n.UTF8String == std::string_view(e[0]))
+        anzeige = @(e[1]);
+    [teile addObject:anzeige];
+  }
+  return teile.count ? [teile componentsJoinedByString:@" / "] : @(EINGAENGE[0][1]);
+}
+static NSString* BelegungsSchluessel(NSInteger steuerung)
+{
+  return [NSString stringWithFormat:@"belegung%ld", (long)steuerung];
+}
+static NSString* Belegung(NSInteger steuerung, const Taste& t)
+{
+  NSDictionary* eigen = [NSUserDefaults.standardUserDefaults dictionaryForKey:BelegungsSchluessel(steuerung)];
+  NSString* e = eigen[@(t.schluessel)];
+  return [e isKindOfClass:NSString.class] ? e : @(t.vorgabe);
+}
+
+// Controller-Belegung bei jedem Start passend zur Einstellung schreiben
 static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
 {
   const std::string cfg = user_dir + "/Config";
   mkdir(user_dir.c_str(), 0755);
   mkdir(cfg.c_str(), 0755);
+  auto tasten = [&](std::ofstream& f, NSInteger s) {
+    for (const Taste& t : Tasten(s))
+    {
+      const std::string ausdruck = Belegung(s, t).UTF8String;
+      for (NSString* k in [@(t.schluessel) componentsSeparatedByString:@";"])
+        f << k.UTF8String << " = " << ausdruck << "\n";
+    }
+  };
   {
     // Spieler n = n-ter verbundener Controller
     std::ofstream f(cfg + "/GCPadNew.ini");
     for (int i = 1; i <= 4; ++i)
-      f << "[GCPad" << i << "]\nDevice = GCController/" << i - 1 << "/Gamepad\n"
-         "Buttons/A = `Button A`\nButtons/B = `Button B`\nButtons/X = `Button X`\n"
-         "Buttons/Y = `Button Y`\nButtons/Z = `Shoulder R`\nButtons/Start = `Menu`\n"
-         "Main Stick/Up = `Left Y+`\nMain Stick/Down = `Left Y-`\n"
-         "Main Stick/Left = `Left X-`\nMain Stick/Right = `Left X+`\n"
-         "C-Stick/Up = `Right Y+`\nC-Stick/Down = `Right Y-`\n"
-         "C-Stick/Left = `Right X-`\nC-Stick/Right = `Right X+`\n"
-         "Triggers/L = `Trigger L`\nTriggers/R = `Trigger R`\n"
-         "Triggers/L-Analog = `Trigger L`\nTriggers/R-Analog = `Trigger R`\n"
-         "D-Pad/Up = `Pad Up`\nD-Pad/Down = `Pad Down`\nD-Pad/Left = `Pad Left`\nD-Pad/Right = `Pad Right`\n";
+    {
+      f << "[GCPad" << i << "]\nDevice = GCController/" << i - 1 << "/Gamepad\n";
+      tasten(f, STEUERUNG_GC);
+    }
   }
   // Vier Wiimotes vorbereitet; verbunden sind nur so viele, wie Controller da sind (WiimotesAbgleichen)
   std::ofstream f(cfg + "/WiimoteNew.ini");
-  if (steuerung == STEUERUNG_NUNCHUK)
+  for (int i = 1; i <= 4; ++i)
   {
-    for (int i = 1; i <= 4; ++i)
-      f << "[Wiimote" << i << "]\nSource = 1\nDevice = GCController/" << i - 1 << "/Gamepad\n"
-         "Buttons/A = `Button A`\nButtons/B = `Trigger R`\nButtons/1 = `Button X`\n"
-         "Buttons/2 = `Button Y`\nButtons/- = `Options`\nButtons/+ = `Menu`\nButtons/Home = `Stick L`\n"
-         "D-Pad/Up = `Pad Up`\nD-Pad/Down = `Pad Down`\nD-Pad/Left = `Pad Left`\nD-Pad/Right = `Pad Right`\n"
-         "IR/Up = `Right Y+`\nIR/Down = `Right Y-`\nIR/Left = `Right X-`\nIR/Right = `Right X+`\n"
-         "Shake/X = `Button B`\nShake/Y = `Button B`\nShake/Z = `Button B`\n"
-         "Extension = Nunchuk\n"
-         "Nunchuk/Buttons/C = `Shoulder L`\nNunchuk/Buttons/Z = `Trigger L`\n"
-         "Nunchuk/Stick/Up = `Left Y+`\nNunchuk/Stick/Down = `Left Y-`\n"
-         "Nunchuk/Stick/Left = `Left X-`\nNunchuk/Stick/Right = `Left X+`\n"
-         "Nunchuk/Shake/X = `Shoulder R`\nNunchuk/Shake/Y = `Shoulder R`\nNunchuk/Shake/Z = `Shoulder R`\n";
-  }
-  else if (steuerung == STEUERUNG_SEITLICH)
-  {
-    // Wiimote quer (z. B. Jump'n'Runs): 2 = springen, 1 = rennen, Steuerkreuz = linker Stick oder Pad
-    for (int i = 1; i <= 4; ++i)
-      f << "[Wiimote" << i << "]\nSource = 1\nDevice = GCController/" << i - 1
-        << "/Gamepad\nOptions/Sideways Wiimote = True\n"
-         "Buttons/2 = `Button A`\nButtons/1 = `Button X`\nButtons/A = `Button B`\nButtons/B = `Trigger R`\n"
-         "Buttons/- = `Options`\nButtons/+ = `Menu`\nButtons/Home = `Stick L`\n"
-         "D-Pad/Up = `Pad Up` | `Left Y+`\nD-Pad/Down = `Pad Down` | `Left Y-`\n"
-         "D-Pad/Left = `Pad Left` | `Left X-`\nD-Pad/Right = `Pad Right` | `Left X+`\n"
-         "IR/Up = `Right Y+`\nIR/Down = `Right Y-`\nIR/Left = `Right X-`\nIR/Right = `Right X+`\n"
-         "Shake/X = `Button Y`\nShake/Y = `Button Y`\nShake/Z = `Button Y`\n"
-         "Tilt/Left = `Shoulder L`\nTilt/Right = `Shoulder R`\nExtension = None\n";
-  }
-  if (steuerung == STEUERUNG_ECHT)
-  {
-    // Echte Wiimotes über die Brücke: alle vier Plätze auf „Real“
-    for (int i = 1; i <= 4; ++i)
-      f << "[Wiimote" << i << "]\nSource = 2\n";
-  }
-  else
-  {
-    if (steuerung == STEUERUNG_GC)
-      for (int i = 1; i <= 4; ++i)
-        f << "[Wiimote" << i << "]\nSource = 0\n";
+    f << "[Wiimote" << i << "]\n";
+    if (steuerung == STEUERUNG_NUNCHUK || steuerung == STEUERUNG_SEITLICH)
+    {
+      f << "Source = 1\nDevice = GCController/" << i - 1 << "/Gamepad\n"
+        << (steuerung == STEUERUNG_NUNCHUK ? "Extension = Nunchuk\n" : "Options/Sideways Wiimote = True\nExtension = None\n");
+      tasten(f, steuerung);
+    }
+    else
+      // Echte Wiimotes über die Brücke: alle vier Plätze auf „Real“
+      f << "Source = " << (steuerung == STEUERUNG_ECHT ? 2 : 0) << "\n";
   }
   f << "[BalanceBoard]\nSource = 0\n";
 }
+
+// Auswahlliste mit Häkchen; Auswählen meldet den Index und geht zurück
+@interface AuswahlController : UITableViewController
+@end
+@implementation AuswahlController
+{
+  NSArray<NSString*>* _werte;
+  NSInteger _gewaehlt;
+  void (^_fertig)(NSInteger);
+}
+- (instancetype)initMitTitel:(NSString*)titel werte:(NSArray<NSString*>*)werte gewaehlt:(NSInteger)gewaehlt
+                      fertig:(void (^)(NSInteger))fertig
+{
+  self = [super initWithStyle:UITableViewStyleGrouped];
+  self.title = titel;
+  _werte = werte;
+  _gewaehlt = gewaehlt;
+  _fertig = fertig;
+  return self;
+}
+- (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
+{
+  return _werte.count;
+}
+- (UITableViewCell*)tableView:(UITableView*)tableView cellForRowAtIndexPath:(NSIndexPath*)ip
+{
+  UITableViewCell* c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+  c.textLabel.text = _werte[ip.row];
+  c.accessoryType = ip.row == _gewaehlt ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+  return c;
+}
+- (NSIndexPath*)indexPathForPreferredFocusedViewInTableView:(UITableView*)tableView
+{
+  return [NSIndexPath indexPathForRow:std::max<NSInteger>(_gewaehlt, 0) inSection:0];
+}
+- (void)tableView:(UITableView*)tableView didSelectRowAtIndexPath:(NSIndexPath*)ip
+{
+  _fertig(ip.row);
+  [self.navigationController popViewControllerAnimated:YES];
+}
+@end
+
+// Tastenbelegung der gewählten Steuerung
+@interface TastenController : UITableViewController
+@end
+@implementation TastenController
+{
+  NSInteger _steuerung;
+}
+- (instancetype)initMitSteuerung:(NSInteger)steuerung
+{
+  self = [super initWithStyle:UITableViewStyleGrouped];
+  self.title = @"Tasten belegen";
+  _steuerung = steuerung;
+  return self;
+}
+- (void)viewWillAppear:(BOOL)animated
+{
+  [super viewWillAppear:animated];
+  [self.tableView reloadData];
+}
+- (NSInteger)numberOfSectionsInTableView:(UITableView*)tableView
+{
+  return 2;
+}
+- (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
+{
+  return section ? 1 : Tasten(_steuerung).size();
+}
+- (UITableViewCell*)tableView:(UITableView*)tableView cellForRowAtIndexPath:(NSIndexPath*)ip
+{
+  UITableViewCell* c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+  if (ip.section)
+    c.textLabel.text = @"Zurücksetzen";
+  else
+  {
+    const Taste& t = Tasten(_steuerung)[ip.row];
+    c.textLabel.text = @(t.name);
+    c.detailTextLabel.text = AusdruckAnzeige(Belegung(_steuerung, t));
+  }
+  return c;
+}
+- (void)tableView:(UITableView*)tableView didSelectRowAtIndexPath:(NSIndexPath*)ip
+{
+  NSUserDefaults* d = NSUserDefaults.standardUserDefaults;
+  NSString* schluessel = BelegungsSchluessel(_steuerung);
+  if (ip.section)
+  {
+    [d removeObjectForKey:schluessel];
+    [tableView reloadData];
+    return;
+  }
+  const Taste t = Tasten(_steuerung)[ip.row];
+  NSString* jetzt = Belegung(_steuerung, t);
+  NSMutableArray* werte = [NSMutableArray array];
+  NSInteger gewaehlt = -1;
+  for (int i = 0; i < int(std::size(EINGAENGE)); ++i)
+  {
+    [werte addObject:@(EINGAENGE[i][1])];
+    if ([AusdruckFuer(i) isEqualToString:jetzt])
+      gewaehlt = i;
+  }
+  AuswahlController* a = [[AuswahlController alloc] initMitTitel:@(t.name) werte:werte gewaehlt:gewaehlt
+                                                          fertig:^(NSInteger i) {
+    NSMutableDictionary* eigen = [[d dictionaryForKey:schluessel] mutableCopy] ?: [NSMutableDictionary dictionary];
+    eigen[@(t.schluessel)] = AusdruckFuer(int(i));
+    [d setObject:eigen forKey:schluessel];
+  }];
+  [self.navigationController pushViewController:a animated:YES];
+}
+@end
 
 static NSString* SpielName()
 {
@@ -234,7 +418,7 @@ NSString* SpielPfad(void)
 
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
 {
-  return (NSInteger[]){1, _e.steuerung == STEUERUNG_ECHT ? 2 : 1, 4, 2, 1}[section];
+  return (NSInteger[]){1, 2, 4, 2, 1}[section];
 }
 
 - (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section
@@ -257,8 +441,16 @@ NSString* SpielPfad(void)
     wert = @[@"GameCube-Controller", @"Wiimote + Nunchuk", @"Wiimote quer", @"Echte Wiimote (experimentell)"][_e.steuerung];
     break;
   case 11:
-    titel = @"Wiimote-Brücke";
-    wert = _e.bruecke;
+    if (_e.steuerung == STEUERUNG_ECHT)
+    {
+      titel = @"Wiimote-Brücke";
+      wert = _e.bruecke;
+    }
+    else
+    {
+      titel = @"Tasten belegen";
+      c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    }
     break;
   case 20:
     titel = @"Auflösung";
@@ -310,6 +502,11 @@ NSString* SpielPfad(void)
     return;
   case 11:
   {
+    if (_e.steuerung != STEUERUNG_ECHT)
+    {
+      [self.navigationController pushViewController:[[TastenController alloc] initMitSteuerung:_e.steuerung] animated:YES];
+      return;
+    }
     UIAlertController* a = [UIAlertController alertControllerWithTitle:@"Wiimote-Brücke"
                                                                 message:nil
                                                          preferredStyle:UIAlertControllerStyleAlert];
