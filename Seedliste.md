@@ -23,9 +23,7 @@ Version `n` = stable, `n.x` = experimental based on stable `n`. Newest first.
 
 | Version | Seed | Based on | Date | Apple TV | Changes |
 |---|---|---|---|---|---|
-| 3.0 | [`9fa098d2c780`](seeds/9fa098d2c780.json) | 2.3.1 | 2026-12-16 23:05 | untested | CPU track and gx-alpha together |
-| cpu-alpha-1.0.0 | [`e435cc04fdbc`](seeds/e435cc04fdbc.json) | 2.3.1 | 2026-12-16 23:05 | untested | floating-point registers as local variables, fast paired singles, exception check only after the slow memory path (generator option `fpr`) |
-| gx-alpha-1.0.0 | [`663b514bcd8d`](seeds/663b514bcd8d.json) | 2.3.1 | 2026-12-16 21:30 | untested | ahead-of-time vertex loaders for 150 recorded vertex formats |
+| 3.0 | [`9fa098d2c780`](seeds/9fa098d2c780.json) | 2.3.1 | 2026-12-16 23:05 | untested | floating-point registers as local variables, fast paired singles, exception check only after the slow memory path (generator option `fpr`); ahead-of-time vertex loaders for 150 recorded vertex formats |
 | 2.3.1 | [`5827f3909ac8`](seeds/5827f3909ac8.json) | 2.3 | 2026-12-16 17:20 | untested | 2.3.0 crash fix |
 | 2.3 | [`be5419029410`](seeds/be5419029410.json) | 2.2 | 2026-12-15 19:41 | crashes when loading a race | new PGO profile recorded with the current code |
 | 2.2 | [`eb1cbbd2d416`](seeds/eb1cbbd2d416.json) | 2 | 2026-12-15 16:58 | untested | shipped pipeline list, faster matrix functions, chaining after `mtmsr`, helper threads on efficiency cores, menu videos as still images, background stripes not animated |
@@ -44,6 +42,21 @@ Version `n` = stable, `n.x` = experimental based on stable `n`. Newest first.
 |---|---|---|---|---|---|
 | 1.2 | [`b99ab9a147cd`](seeds/b99ab9a147cd.json) | 1.1 | 2026-12-16 00:20 | untested | own PGO profile (opening scene, Ordon) |
 | 1.1 | [`f1d9c3644f10`](seeds/f1d9c3644f10.json) | all games 1 | 2026-12-15 21:40 | untested | Wii Remote + Nunchuk, faster matrix functions, chaining after `mtmsr`, helper threads on efficiency cores |
+
+## Lego Batman 2: DC Super Heroes (S7APWR)
+
+[Status page](games/LegoBatman2.md)
+
+| | Version | Seed |
+|---|---|---|
+| Stable | – | – |
+| Newest experimental | 3.1 | [`0332045e7d61`](seeds/0332045e7d61.json) |
+
+### Experimental
+
+| Version | Seed | Based on | Date | Apple TV | Changes |
+|---|---|---|---|---|---|
+| 3.1 | [`0332045e7d61`](seeds/0332045e7d61.json) | all games 1.1 | 2026-12-20 09:16 | untested | own PGO profile and vertex formats recorded in gameplay, floating-point registers as local variables, fast paired singles (generator option `fpr`), ahead-of-time vertex loaders, translated REL module, button remapping in the settings |
 
 ## All games
 

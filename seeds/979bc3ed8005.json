@@ -1,0 +1,36 @@
+{
+ "name": "Mario Kart Wii – race profile",
+ "getestet": true,
+ "spiele": ["RMCP01"],
+ "bausatz": {"art": "lto", "id": "lto-90c769b13d27"},
+ "clang_min": 23,
+ "profil": {
+  "datei": "rmcp-0b612c26658c.profdata",
+  "sha256": "0b612c26658c80dc8008a87a4f59ad00f722c44d64a76396522f6a21f32c1194",
+  "aufnahme": {
+   "build": "Dolphin (Linux x86-64, -fprofile-generate) with the translated Mario Kart code (AOT on)",
+   "cpu": "CachedInterpreter + AOT, dual core",
+   "szenen": ["race: load a save state on the starting grid, then a random driver for 90 s at unlimited speed"],
+   "zusammenfuehren": "llvm-profdata merge",
+   "hinweis": "a profile that also covered the menus made the menus slower on the Apple TV"
+  }
+ },
+ "steuerung": "gc",
+ "analyse": {"rel_ladeadressen": "intern/analyse/module.go (RMCP01: StaticR.rel)"},
+ "app": {
+  "cpu": "CachedInterpreter + AOT",
+  "dual_core": true,
+  "grafik": "Metal",
+  "fastmem": false,
+  "shader": "load cached shaders before starting, no asynchronous ubershaders",
+  "threads": "QoS user-interactive for CPU and video threads",
+  "aufloesung": "1x",
+  "controller": "controller n = player n"
+ },
+ "ergebnis": {
+  "rennen": "99–100 %, short drops to 96 %",
+  "menues": "66–100 % (slowed down)",
+  "2_spieler": "picture freezes after both characters are chosen",
+  "datum": "2026-12-14"
+ }
+}

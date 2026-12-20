@@ -1,0 +1,63 @@
+{
+ "name": "Lego Batman 2 – experimental 3.0: own PGO profile, CPU track and gx-alpha",
+ "getestet": false,
+ "bausatz": {
+  "art": "lto",
+  "id": "lto-77c841b3129c"
+ },
+ "clang_min": 23,
+ "profil": {
+  "datei": "s7ap-75b954a9edec.profdata",
+  "sha256": "75b954a9edecab7e4f8f353e24e912e9b7f7681a5ce6a2f75cbf54e3610ce7d8",
+  "aufnahme": {
+   "build": "WeeComp Dolphin (Linux x86-64, -fprofile-generate) with the Lego Batman 2 code of this seed (generator option fpr, REL module translated)",
+   "cpu": "CachedInterpreter + AOT, dual core, switches of this seed on",
+   "szenen": [
+    "boot, intro video, menus with automatic input (2 × 5 min)"
+   ],
+   "zusammenfuehren": "llvm-profdata merge"
+  }
+ },
+ "app": {
+  "cpu": "CachedInterpreter + AOT",
+  "dual_core": true,
+  "grafik": "Metal",
+  "fastmem": false,
+  "shader": "load cached shaders before starting, no asynchronous ubershaders",
+  "threads": "QoS user-interactive for CPU and video threads, helper threads utility (efficiency cores)",
+  "aufloesung": "1x",
+  "controller": "controller n = player n",
+  "leistungsanzeige": "off / short / detailed",
+  "matrix": "PSMTXCopy/Concat/MultVec on a fast path if the SDK code matches",
+  "verkettung": "chain after blocks ending without a branch (mtmsr etc.)",
+  "vertex_loader": "ahead-of-time loaders for the recorded formats, software loader for all others (WIIRECOMP_VTX=0 off)",
+  "generator": "floating-point registers kept in local variables, fast paired singles, exception check only after the slow memory path"
+ },
+ "ergebnis": {
+  "hinweis": "Lego Batman 2 with its own PGO profile, CPU track, ahead-of-time vertex loaders and the translated REL module; generic switches of ced924f7b7dc",
+  "apple_tv": "untested",
+  "datum": "2026-12-17"
+ },
+ "umgebung": {
+  "WIIRECOMP_NATIV": "1",
+  "WIIRECOMP_KETTE_ENDE": "1",
+  "WIIRECOMP_NEBEN": "1"
+ },
+ "spiele": [
+  "S7APWR"
+ ],
+ "steuerung": "wiimote",
+ "generator": [
+  "fpr"
+ ],
+ "vertexformate": {
+  "datei": "s7ap-vtx-e46c50ee1a47.txt",
+  "sha256": "e46c50ee1a47ed5145bdae392d8f9b5ebd22b9987972c6c28b776f20d4ad52ed",
+  "aufnahme": {
+   "build": "WeeComp Dolphin (Linux x86-64) with WIIRECOMP_VTX_AUFZEICHNEN",
+   "szenen": [
+    "boot, intro, menus (automatic input, 5 min)"
+   ]
+  }
+ }
+}

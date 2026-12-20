@@ -1,0 +1,66 @@
+{
+ "name": "Lego Batman 2 – experimental 3.1: PGO profile from gameplay",
+ "getestet": false,
+ "bausatz": {
+  "art": "lto",
+  "id": "lto-16299f55a531"
+ },
+ "clang_min": 23,
+ "profil": {
+  "datei": "s7ap-a5ece6ee022a.profdata",
+  "sha256": "a5ece6ee022a0f50778ba16cfd363bd9707d120bbf18dfa1c811a7c91b18c36c",
+  "aufnahme": {
+   "build": "WeeComp Dolphin (Linux x86-64, -fprofile-generate) with the Lego Batman 2 code of this seed (generator option fpr, REL module translated)",
+   "cpu": "CachedInterpreter + AOT, dual core, switches of this seed on",
+   "szenen": [
+    "boot, intro video, menus with automatic input (2 × 5 min)",
+    "theatre before the Harley Quinn fight (2 × 4 min, random play)",
+    "area after the Harley Quinn fight (2 × 4 min, random play)"
+   ],
+   "zusammenfuehren": "llvm-profdata merge"
+  }
+ },
+ "app": {
+  "cpu": "CachedInterpreter + AOT",
+  "dual_core": true,
+  "grafik": "Metal",
+  "fastmem": false,
+  "shader": "load cached shaders before starting, no asynchronous ubershaders",
+  "threads": "QoS user-interactive for CPU and video threads, helper threads utility (efficiency cores)",
+  "aufloesung": "1x",
+  "controller": "controller n = player n",
+  "leistungsanzeige": "off / short / detailed",
+  "matrix": "PSMTXCopy/Concat/MultVec on a fast path if the SDK code matches",
+  "verkettung": "chain after blocks ending without a branch (mtmsr etc.)",
+  "vertex_loader": "ahead-of-time loaders for the recorded formats, software loader for all others (WIIRECOMP_VTX=0 off)",
+  "generator": "floating-point registers kept in local variables, fast paired singles, exception check only after the slow memory path"
+ },
+ "ergebnis": {
+  "hinweis": "3.0 plus a PGO profile and vertex formats recorded in gameplay, button remapping in the settings",
+  "apple_tv": "untested",
+  "datum": "2026-12-20"
+ },
+ "umgebung": {
+  "WIIRECOMP_NATIV": "1",
+  "WIIRECOMP_KETTE_ENDE": "1",
+  "WIIRECOMP_NEBEN": "1"
+ },
+ "spiele": [
+  "S7APWR"
+ ],
+ "steuerung": "wiimote",
+ "generator": [
+  "fpr"
+ ],
+ "vertexformate": {
+  "datei": "s7ap-vtx-5d561ffb9ea8.txt",
+  "sha256": "5d561ffb9ea86582fcee24a0cdb66f170259ceb694b43da5bc3c98e380b2fd31",
+  "aufnahme": {
+   "build": "WeeComp Dolphin (Linux x86-64) with WIIRECOMP_VTX_AUFZEICHNEN",
+   "szenen": [
+    "boot, intro, menus (automatic input, 5 min)",
+    "theatre and area after the Harley Quinn fight (random play, 2 × 2.5 min)"
+   ]
+  }
+ }
+}
