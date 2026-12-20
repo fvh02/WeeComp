@@ -635,6 +635,9 @@ func packen(ctx context.Context, a Auftrag, kit *Bausatz, id, name, bin string, 
 	m(0.5, "Writing IPA")
 	os.MkdirAll(a.Ausgabe, 0o755)
 	ipa := filepath.Join(a.Ausgabe, dateiname(name)+".ipa")
+	if a.iOS() {
+		ipa = filepath.Join(a.Ausgabe, dateiname(name)+" iPad.ipa")
+	}
 	if err := zipSchreiben(filepath.Join(tmp, "Payload"), ipa, func(f float64) { m(0.5+0.5*f, "Writing IPA") }); err != nil {
 		return "", err
 	}

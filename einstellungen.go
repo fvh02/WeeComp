@@ -17,6 +17,7 @@ type Spiel struct {
 	Name    string `json:"name"`
 	Groesse int64  `json:"groesse"`
 	IPA     string `json:"ipa,omitempty"`
+	IPAIOS  string `json:"ipaIOS,omitempty"`
 }
 
 type Einstellungen struct {

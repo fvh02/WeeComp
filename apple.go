@@ -77,6 +77,12 @@ func appleRouten(api func(string, func(http.ResponseWriter, *http.Request))) {
 		w.WriteHeader(204)
 	})
 
+	api("/api/ipad/installieren", func(w http.ResponseWriter, r *http.Request) {
+		var x struct{ Pfad, IPA string }
+		json.NewDecoder(r.Body).Decode(&x)
+		go installierenIPad(x.Pfad, x.IPA)
+		w.WriteHeader(204)
+	})
 	api("/api/installieren", func(w http.ResponseWriter, r *http.Request) {
 		var x struct{ Pfad, IPA string }
 		json.NewDecoder(r.Body).Decode(&x)
@@ -259,4 +265,36 @@ func cerZuPem(cerPfad string) (string, error) {
 	k, _ := os.ReadFile(schluesselPfad())
 	ziel := filepath.Join(bau.Datenordner(), "zertifikat.pem")
 	return ziel, os.WriteFile(ziel, append(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}), k...), 0o600)
+}
+
+// ---------- iPhone/iPad: über usbmuxd (Kabel; Windows: Apple-Geräte-App, Linux: usbmuxd) ----------
+
+var ipadBelegt sync.Mutex
+
+func ipadMelden(pfad, text string, fertig bool, fehler string) {
+	events.senden("installieren", map[string]any{"pfad": pfad, "ios": true, "text": text, "fertig": fertig, "fehler": fehler})
+}
+
+func installierenIPad(pfad, ipa string) {
+	if p, err := bau.IPAProfil(ipa); err == nil && time.Until(p.Ablauf) < time.Hour {
+		ipadMelden(pfad, "", false, "Signature expired. Rebuild IPA")
+		return
+	}
+	if !ipadBelegt.TryLock() {
+		ipadMelden(pfad, "", false, "iPad busy")
+		return
+	}
+	defer ipadBelegt.Unlock()
+	ipadMelden(pfad, "Connecting", false, "")
+	g, err := appletv.IPadSuchen()
+	if err != nil {
+		ipadMelden(pfad, "", false, err.Error())
+		return
+	}
+	ipadMelden(pfad, "Installing", false, "")
+	if err := appletv.Installieren(g, ipa); err != nil {
+		ipadMelden(pfad, "", false, err.Error())
+		return
+	}
+	ipadMelden(pfad, "Installed", true, "")
 }

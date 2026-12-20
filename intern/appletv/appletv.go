@@ -677,3 +677,26 @@ func tlvLesen(d []byte) tlv {
 	}
 	return t
 }
+
+// IPadSuchen: erstes iPhone/iPad an usbmuxd (Kabel; mit netmuxd auch WLAN), das diesem Rechner vertraut
+func IPadSuchen() (*Geraet, error) {
+	l, err := ios.ListDevices()
+	if err != nil {
+		return nil, errors.New("no device service (Windows: install Apple Devices; Linux: usbmuxd)")
+	}
+	if len(l.DeviceList) == 0 {
+		return nil, errors.New("no iPad connected")
+	}
+	e := l.DeviceList[0]
+	for _, d := range l.DeviceList {
+		if d.Properties.ConnectionType == "USB" {
+			e = d
+			break
+		}
+	}
+	udid := e.Properties.SerialNumber
+	if _, err := ios.ReadPairRecord(udid); err != nil {
+		return nil, errors.New("unlock the iPad and tap Trust")
+	}
+	return &Geraet{Eintrag: e, UDID: udid, schliessen: func() {}}, nil
+}

@@ -12,3 +12,6 @@ bausatz-lto/
 lto-lauf/
 __pycache__/
 profile/
+bausatz-lto/
+bausatz-ios/
+bausatz-ios-lto/

@@ -56,6 +56,7 @@ var (
 	auftragMu    sync.Mutex
 	auftragStop  context.CancelFunc
 	auftragSpiel string
+	auftragPlattform string
 	letzte       []bau.Ereignis
 	ladenLaeuft  = map[string]float64{}
 )
@@ -79,6 +80,16 @@ func werkzeugZustand() map[string]any {
 	if p, err := bau.ProfilLesen(e.Profil); err == nil {
 		z["profil"] = map[string]any{"name": p.Name, "appid": p.AppID, "team": p.Team, "tvos": p.TVOS, "pfad": e.Profil}
 	}
+	z["sdkIOS"] = ""
+	if bau.SDKGueltig(e.SDKIOS) {
+		z["sdkIOS"] = e.SDKIOS
+	}
+	if p, err := bau.ProfilLesen(e.ProfilIOS); err == nil {
+		z["profilIOS"] = map[string]any{"name": p.Name, "appid": p.AppID, "pfad": e.ProfilIOS}
+	}
+	_, err0 := bau.BausatzLaden("bausatz-ios")
+	_, err1 := bau.BausatzLaden("bausatz-ios-lto")
+	z["bausatzIOS"] = err0 == nil || err1 == nil
 	z["p12"] = e.P12
 	z["miis"] = e.Miis
 	_, err := bau.BausatzLaden("bausatz")
@@ -127,7 +138,7 @@ func serverStarten() (string, error) {
 		e := einst
 		einstMu.Unlock()
 		auftragMu.Lock()
-		a := map[string]any{"spiel": auftragSpiel, "ereignisse": letzte}
+		a := map[string]any{"spiel": auftragSpiel, "plattform": auftragPlattform, "ereignisse": letzte}
 		auftragMu.Unlock()
 		json.NewEncoder(w).Encode(map[string]any{
 			"einstellungen": map[string]any{"ausgabe": e.Ausgabe, "jobs": e.Jobs, "mitSpiel": e.MitSpiel,
@@ -253,7 +264,11 @@ func serverStarten() (string, error) {
 			pfad, err = dialog.Directory().Title("tvOS SDK (AppleTVOS.sdk)").Browse()
 		case "sdkarchiv":
 			pfad, err = dialog.File().Title("tvOS SDK archive").Filter("Archive", "gz", "tgz", "xz", "tar").Load()
-		case "profil":
+		case "sdkios":
+			pfad, err = dialog.Directory().Title("iOS SDK (iPhoneOS.sdk)").Browse()
+		case "sdkiosarchiv":
+			pfad, err = dialog.File().Title("iOS SDK archive").Filter("Archive", "gz", "tgz", "xz", "tar").Load()
+		case "profil", "profilios":
 			pfad, err = dialog.File().Title("Provisioning profile").Filter("Profile", "mobileprovision").Load()
 		case "p12":
 			pfad, err = dialog.File().Title("Certificate").Filter("Certificate", "cer", "p12", "pfx").Load()
@@ -268,17 +283,23 @@ func serverStarten() (string, error) {
 			w.WriteHeader(204)
 			return
 		}
-		if x.Was == "sdk" || x.Was == "sdkarchiv" {
+		if strings.HasPrefix(x.Was, "sdk") {
+			ios := strings.HasPrefix(x.Was, "sdkios")
+			was := map[bool]string{false: "sdk", true: "sdkios"}[ios]
 			go func() {
-				ladenLaeuft["sdk"] = 0
+				ladenLaeuft[was] = 0
 				events.senden("werkzeuge", werkzeugZustand())
-				p, err := bau.SDKImportieren(pfad)
-				delete(ladenLaeuft, "sdk")
+				p, err := bau.SDKImportieren(pfad, ios)
+				delete(ladenLaeuft, was)
 				if err != nil {
 					events.senden("fehler", "SDK: "+err.Error())
 				} else {
 					einstMu.Lock()
-					einst.SDK = p
+					if ios {
+						einst.SDKIOS = p
+					} else {
+						einst.SDK = p
+					}
 					einstSpeichern()
 					einstMu.Unlock()
 				}
@@ -291,6 +312,8 @@ func serverStarten() (string, error) {
 		switch x.Was {
 		case "profil":
 			einst.Profil = pfad
+		case "profilios":
+			einst.ProfilIOS = pfad
 		case "p12":
 			if strings.EqualFold(filepath.Ext(pfad), ".cer") {
 				p, err := cerZuPem(pfad)
@@ -385,9 +408,10 @@ func serverStarten() (string, error) {
 		var x struct {
 			Pfad      string
 			Steuerung string
+			Plattform string
 		}
 		json.NewDecoder(r.Body).Decode(&x)
-		if err := bauenStarten(x.Pfad, x.Steuerung); err != nil {
+		if err := bauenStarten(x.Pfad, x.Steuerung, x.Plattform); err != nil {
 			http.Error(w, err.Error(), 409)
 			return
 		}
@@ -462,7 +486,7 @@ func spielHinzufuegen(pfad string) error {
 	return nil
 }
 
-func bauenStarten(pfad, steuerung string) error {
+func bauenStarten(pfad, steuerung, plattform string) error {
 	auftragMu.Lock()
 	defer auftragMu.Unlock()
 	if auftragStop != nil {
@@ -481,10 +505,15 @@ func bauenStarten(pfad, steuerung string) error {
 			wunsch = e.Seeds[s.ID]
 		}
 	}
-	a := bau.Auftrag{Spiel: pfad, Ausgabe: e.Ausgabe, SDK: e.SDK, Clang: clang, Rcodesign: bau.RcodesignSuchen(),
-		Profil: e.Profil, P12: e.P12, P12Pass: e.P12Pass, Steuerung: steuerung, Seed: wunsch, MitSpiel: e.MitSpiel, Jobs: e.Jobs, Miis: e.Miis}
+	sdk, profil := e.SDK, e.Profil
+	if plattform == "ios" {
+		sdk, profil = e.SDKIOS, e.ProfilIOS
+	}
+	a := bau.Auftrag{Spiel: pfad, Ausgabe: e.Ausgabe, SDK: sdk, Clang: clang, Rcodesign: bau.RcodesignSuchen(),
+		Profil: profil, P12: e.P12, P12Pass: e.P12Pass, Steuerung: steuerung, Seed: wunsch, MitSpiel: e.MitSpiel, Jobs: e.Jobs,
+		Miis: e.Miis, Plattform: plattform}
 	ctx, stop := context.WithCancel(context.Background())
-	auftragStop, auftragSpiel, letzte = stop, pfad, nil
+	auftragStop, auftragSpiel, auftragPlattform, letzte = stop, pfad, plattform, nil
 	go func() {
 		ipa, err := bau.Ausfuehren(ctx, a, func(ev bau.Ereignis) {
 			auftragMu.Lock()
@@ -512,7 +541,9 @@ func bauenStarten(pfad, steuerung string) error {
 		} else {
 			einstMu.Lock()
 			for i := range einst.Spiele {
-				if einst.Spiele[i].Pfad == pfad {
+				if einst.Spiele[i].Pfad == pfad && plattform == "ios" {
+					einst.Spiele[i].IPAIOS = ipa
+				} else if einst.Spiele[i].Pfad == pfad {
 					einst.Spiele[i].IPA = ipa
 				}
 			}

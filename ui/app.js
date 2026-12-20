@@ -36,9 +36,13 @@ async function laden() {
   return zustand;
 }
 
-function bereit() {
+const GERAETE = [["tv", "Apple TV"], ["ipad", "iPad"]];
+const geraete = JSON.parse(localStorage.getItem("geraete") || "{}");
+
+function bereit(g) {
   const w = zustand.werkzeuge;
-  return w.clang && w.rcodesign && w.sdk && w.profil && w.bausatz;
+  if (!(w.clang && w.rcodesign)) return false;
+  return g === "ipad" ? !!(w.sdkIOS && w.profilIOS && w.bausatzIOS) : !!(w.sdk && w.profil && w.bausatz);
 }
 
 const installation = {};
@@ -79,6 +83,12 @@ function detail() {
   const laeuft = !!a.spiel && evs.length > 0 && !letztes?.fertig && !letztes?.fehler;
   const fremdLaeuft = laeuft && !meinAuftrag;
   const st = zustand.einstellungen.steuerung?.[s.id] || "gc";
+  const g = geraete[s.id] || "tv";
+  const geraetSeg = el("div", {class: "segment", role: "group", "aria-label": "Device"});
+  for (const [k, t] of GERAETE) {
+    geraetSeg.append(el("button", {"aria-pressed": g === k ? "true" : "false", disabled: laeuft, text: t,
+      onclick: () => { geraete[s.id] = k; localStorage.setItem("geraete", JSON.stringify(geraete)); detail(); }}));
+  }
 
   const cover = el("img", {class: "cover", src: "/cover/" + s.id + ".png", alt: ""});
   cover.onerror = () => cover.replaceWith(el("div", {class: "cover"}));
@@ -112,9 +122,9 @@ function detail() {
   if (laeuft && meinAuftrag) {
     knoepfe.append(el("button", {class: "zweit", text: "Cancel build", onclick: () => api("abbrechen", {})}));
   } else {
-    knoepfe.append(el("button", {class: "haupt", text: s.ipa ? "Rebuild IPA" : "Build IPA",
-      disabled: !bereit() || fremdLaeuft, onclick: () => bauen(s, st)}));
-    if (!bereit()) knoepfe.append(el("button", {class: "verweis", text: "Setup incomplete", onclick: () => ansicht("einrichtung")}));
+    knoepfe.append(el("button", {class: "haupt", text: (g === "ipad" ? s.ipaIOS : s.ipa) ? "Rebuild IPA" : "Build IPA",
+      disabled: !bereit(g) || fremdLaeuft, onclick: () => bauen(s, st, g)}));
+    if (!bereit(g)) knoepfe.append(el("button", {class: "verweis", text: "Setup incomplete", onclick: () => ansicht("einrichtung")}));
   }
   knoepfe.append(el("button", {class: "zweit gefahr", text: "Remove from list", disabled: laeuft && meinAuftrag,
     onclick: async () => { await api("spiel/entfernen", {pfad: s.pfad}); laden(); }}));
@@ -126,6 +136,7 @@ function detail() {
       el("h1", {text: s.name}),
       el("div", {class: "meta", text: s.id + " · " + gb(s.groesse)}),
       el("div", {class: "optionen"},
+        el("div", {}, el("div", {class: "feld-titel", text: "Device"}), geraetSeg),
         el("div", {}, el("div", {class: "feld-titel", text: "Controls"}), seg),
         el("div", {}, el("label", {class: "feld-titel", for: "seed", text: "Seed"}), seedFeld),
         el("label", {class: "haken", for: "mitspiel"}, mit, "Include game in IPA"),
@@ -152,20 +163,22 @@ function detail() {
 
   buehne.append(kopf);
   const teile = [buehne, liste];
-  const ipa = (letztes?.fertig && letztes.ipa) || (!laeuft && s.ipa);
+  const auftragG = a.plattform === "ios" ? "ipad" : "tv";
+  const ipa = (letztes?.fertig && auftragG === g && letztes.ipa) || (!laeuft && (g === "ipad" ? s.ipaIOS : s.ipa));
   if (ipa) {
-    const ins = installation[s.pfad] || {};
+    const ins = installation[s.pfad + "|" + g] || {};
     const insLaeuft = ins.text && !ins.fertig && !ins.fehler;
     teile.push(el("div", {class: "ergebnis"},
       el("span", {class: "datei", text: ipa.split(/[\\/]/).pop()}),
       ins.fehler ? el("span", {class: "fehler", text: ins.fehler}) : null,
       el("button", {class: "zweit", text: "Show in folder", onclick: () => api("zeigen", {pfad: ipa})}),
-      el("button", {class: "zweit", text: insLaeuft ? ins.text : ins.fertig ? "Installed" : "Install on Apple TV",
+      el("button", {class: "zweit", text: insLaeuft ? ins.text : ins.fertig ? "Installed" : g === "ipad" ? "Install on iPad" : "Install on Apple TV",
         disabled: insLaeuft || laeuft,
-        onclick: () => { installation[s.pfad] = {text: "Connecting"}; detail(); api("installieren", {pfad: s.pfad, ipa}); }})));
+        onclick: () => { installation[s.pfad + "|" + g] = {text: "Connecting"}; detail();
+          api(g === "ipad" ? "ipad/installieren" : "installieren", {pfad: s.pfad, ipa}); }})));
   }
   const tv = zustand.werkzeuge.tv || {};
-  if (tv.koppelt) teile.push(koppelFeld(tv));
+  if (tv.koppelt && g === "tv") teile.push(koppelFeld(tv));
   d.replaceChildren(...teile);
 }
 
@@ -187,8 +200,8 @@ function koppelFeld(tv) {
   return f;
 }
 
-async function bauen(s, st) {
-  await api("bauen", {pfad: s.pfad, steuerung: st});
+async function bauen(s, st, g) {
+  await api("bauen", {pfad: s.pfad, steuerung: st, plattform: g === "ipad" ? "ios" : ""});
   laden();
 }
 
@@ -212,11 +225,13 @@ function einrichtung() {
   wertSetzen("z-rcodesign", w.rcodesign || "Missing", !!w.rcodesign);
   wertSetzen("z-sdk", w.laden?.sdk !== undefined ? "Importing" : (w.sdk || "Missing"), !!w.sdk);
   wertSetzen("z-profil", w.profil ? `${w.profil.name} · ${w.profil.appid}` : "Missing", !!w.profil);
+  wertSetzen("z-sdkios", w.laden?.sdkios !== undefined ? "Importing" : (w.sdkIOS || "Missing"), !!w.sdkIOS);
+  wertSetzen("z-profilios", w.profilIOS ? `${w.profilIOS.name} · ${w.profilIOS.appid}` : "Missing", !!w.profilIOS);
   wertSetzen("z-p12", w.p12 ? w.p12.split(/[\\/]/).pop() : "Missing", !!w.p12);
   wertSetzen("z-ausgabe", e.ausgabe, true);
   wertSetzen("z-miis", w.miis ? w.miis.split(/[\\/]/).pop() : "None", true);
   $("#miis-loeschen").disabled = !w.miis;
-  for (const was of ["llvm", "rcodesign", "sdk"]) {
+  for (const was of ["llvm", "rcodesign", "sdk", "sdkios"]) {
     const z = was === "llvm" ? "z-clang" : "z-" + was;
     const b = $("#" + z + " .balken");
     const a = w.laden?.[was];
@@ -295,7 +310,7 @@ function verbinden() {
       if (vorher === "code" && daten.tv?.koppelt === "code" && document.activeElement?.tagName === "INPUT") einrichtung();
       else zeichnen();
     } else if (art === "installieren") {
-      installation[daten.pfad] = daten; detail();
+      installation[daten.pfad + "|" + (daten.ios ? "ipad" : "tv")] = daten; detail();
     } else if (art === "fehler") {
       melden(daten);
     }

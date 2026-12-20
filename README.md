@@ -1,6 +1,6 @@
 # WeeComp
 
-Wii games → Apple TV apps. PowerPC is recompiled ahead of time to ARM64, runtime based on [Dolphin](https://dolphin-emu.org).
+Wii games → Apple TV, iPhone and iPad apps. PowerPC is recompiled ahead of time to ARM64, runtime based on [Dolphin](https://dolphin-emu.org).
 
 Not affiliated with Nintendo. No games, keys or firmware included. Use only games you own.
 
@@ -75,6 +75,18 @@ Missing LTO kit, Clang ≥ 23 or profile → normal kit.
 
 1. Setup → Apple TV → Pair Apple TV, enter the code shown on the TV
 2. Game → Install on Apple TV
+
+## iPhone and iPad
+
+1. Setup → iOS SDK (`iPhoneOS.sdk` from Xcode), iPad profile (development profile for iOS)
+2. Game → Device → iPad → Build IPA
+3. Connect the iPad by cable, unlock it, tap Trust; Developer Mode on
+4. Game → Install on iPad
+
+- Windows: needs the Apple Devices app (or iTunes); Linux: `usbmuxd`
+- `USBMUXD_SOCKET_ADDRESS` (e.g. netmuxd) for Wi-Fi
+- `weecomp --bauen game.rvz --ios` → `<game> iPad.ipa`
+- Kit: `PLATTFORM=ios werkzeuge/bausatz-bauen.sh <iPhoneOS.sdk>` → `bausatz-ios/`
 
 ## Apple TV app
 

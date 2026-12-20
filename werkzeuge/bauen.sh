@@ -26,6 +26,7 @@ for p in linux windows; do
   cp -r bausatz dist/$p/
   # LTO-Bausatz und PGO-Profile für die Seeds (profile/ ist nicht im Git, siehe README, PGO profile)
   [ -f bausatz-lto/bausatz.json ] && cp -r bausatz-lto dist/$p/
+  for k in bausatz-ios bausatz-ios-lto; do [ -f $k/bausatz.json ] && cp -r $k dist/$p/; done
   [ -d profile ] && mkdir -p dist/$p/profile && cp profile/*.profdata dist/$p/profile/
   cp LICENSE THIRD_PARTY.md dist/$p/
 done

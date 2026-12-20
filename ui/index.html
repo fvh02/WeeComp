@@ -43,6 +43,11 @@
         <div class="aktionen"><button class="zweit" data-waehlen="sdk">Choose SDK folder</button><button class="zweit" data-waehlen="sdkarchiv">Choose SDK archive</button><a class="zweit" href="https://developer.apple.com/download/all/?q=Xcode">Download Xcode (Apple)</a></div>
         <div class="balken"><i></i></div>
       </div>
+      <div class="zeile" id="z-sdkios">
+        <div class="titel">iOS SDK</div><div class="wert"></div>
+        <div class="aktionen"><button class="zweit" data-waehlen="sdkios">Choose SDK folder</button><button class="zweit" data-waehlen="sdkiosarchiv">Choose SDK archive</button></div>
+        <div class="balken"><i></i></div>
+      </div>
     </div>
 
     <h2>Disc images</h2>
@@ -83,8 +88,12 @@
     <h2>Signing</h2>
     <div class="gruppe">
       <div class="zeile" id="z-profil">
-        <div class="titel">Profile</div><div class="wert"></div>
+        <div class="titel">Apple TV profile</div><div class="wert"></div>
         <div class="aktionen"><button class="zweit" data-waehlen="profil">Choose profile</button></div>
+      </div>
+      <div class="zeile" id="z-profilios">
+        <div class="titel">iPad profile</div><div class="wert"></div>
+        <div class="aktionen"><button class="zweit" data-waehlen="profilios">Choose profile</button></div>
       </div>
       <div class="zeile" id="z-p12">
         <div class="titel">Certificate</div><div class="wert"></div>
@@ -128,6 +137,7 @@
     <li><b>Build IPA</b>: the first build takes 30 minutes or more</li>
     <li><b>Install on Apple TV</b>: Apple TV and computer in the same network</li>
     <li>First install: on the Apple TV open Settings › Remotes and Devices › Remote App and Devices, then enter the code shown on the TV</li>
+    <li><b>Install on iPad</b>: choose the iOS SDK and an iOS profile, connect the iPad by cable, tap Trust, turn on Developer Mode</li>
   </ol>
   <form method="dialog"><button class="haupt" autofocus>Close guide</button></form>
 </dialog>

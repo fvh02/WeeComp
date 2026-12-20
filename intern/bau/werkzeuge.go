@@ -349,9 +349,12 @@ func dateiKopieren(von, nach string, mode os.FileMode) error {
 	return err
 }
 
-// SDKImportieren: tvOS-SDK aus Ordner oder Archiv (.tar.gz/.tar.xz/.tar) in den Datenordner
-func SDKImportieren(quelle string) (string, error) {
+// SDKImportieren: tvOS- bzw. iPhoneOS-SDK (ios) aus Ordner oder Archiv (.tar.gz/.tar.xz/.tar) in den Datenordner
+func SDKImportieren(quelle string, ios bool) (string, error) {
 	ziel := filepath.Join(Datenordner(), "sdk", "AppleTVOS.sdk")
+	if ios {
+		ziel = filepath.Join(Datenordner(), "sdk-ios", "iPhoneOS.sdk")
+	}
 	os.RemoveAll(filepath.Dir(ziel))
 	st, err := os.Stat(quelle)
 	if err != nil {
@@ -383,6 +386,9 @@ func SDKImportieren(quelle string) (string, error) {
 		}
 	}
 	if !SDKGueltig(ziel) {
+		if ios {
+			return "", errors.New("not an iOS SDK")
+		}
 		return "", errors.New("not a tvOS SDK")
 	}
 	return ziel, nil
