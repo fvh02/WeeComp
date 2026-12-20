@@ -8,7 +8,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +32,7 @@ const HelferPort = 47120
 
 type HelferInfo struct {
 	Adresse string `json:"-"`
+	ID      string `json:"id"` // je Start zufällig: derselbe Helfer unter mehreren Adressen zählt einmal
 	Kerne   int    `json:"kerne"`
 	Clang   int    `json:"clang"`
 }
@@ -68,7 +71,9 @@ func HelferAn(clang string) error {
 	if clang == "" {
 		return nil
 	}
-	info := HelferInfo{Kerne: runtime.NumCPU(), Clang: clangHauptversion(clang)}
+	id := make([]byte, 8)
+	rand.Read(id)
+	info := HelferInfo{ID: hex.EncodeToString(id), Kerne: runtime.NumCPU(), Clang: clangHauptversion(clang)}
 	if info.Clang == 0 {
 		return errors.New("clang missing")
 	}
@@ -227,38 +232,38 @@ func eigeneAdressen() map[string]bool {
 	return m
 }
 
-// HelferSuchen: Broadcast im LAN, dazu WEECOMP_HELFER="ip[:port],…" (z. B. aus einem Docker-Container)
+// HelferSuchen: jede Adresse der eigenen /24-Netze und der üblichen Heimnetze direkt auf dem Helfer-Port anfragen
+// (geht auch aus Docker-Containern, wo kein Broadcast hinauskommt), dazu Broadcast und WEECOMP_HELFER="ip[:port],…"
 func HelferSuchen(ctx context.Context) []HelferInfo {
 	gefunden := map[string]HelferInfo{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	cl := &http.Client{Timeout: 2 * time.Second}
+	eigen := eigeneAdressen()
+	kandidaten := map[string]bool{}
 	for _, a := range strings.Split(os.Getenv("WEECOMP_HELFER"), ",") {
-		if a = strings.TrimSpace(a); a == "" {
-			continue
-		}
-		if !strings.Contains(a, ":") {
-			a += ":" + strconv.Itoa(HelferPort)
-		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			r, err := cl.Get("http://" + a + "/info")
-			if err != nil {
-				return
+		if a = strings.TrimSpace(a); a != "" {
+			if !strings.Contains(a, ":") {
+				a += ":" + strconv.Itoa(HelferPort)
 			}
-			defer r.Body.Close()
-			var i HelferInfo
-			if json.NewDecoder(r.Body).Decode(&i) == nil && i.Kerne > 0 {
-				i.Adresse = a
-				mu.Lock()
-				gefunden[a] = i
-				mu.Unlock()
+			kandidaten[a] = true
+		}
+	}
+	// shortcut: nur /24-Netze; feste Heimnetze, weil ein Container das LAN des Hosts nicht kennt
+	netze := map[string]bool{"192.168.178": true, "192.168.0": true, "192.168.1": true}
+	for ip := range eigen {
+		if p := net.ParseIP(ip).To4(); p != nil && p.IsPrivate() && !strings.HasPrefix(ip, "172.") {
+			netze[fmt.Sprintf("%d.%d.%d", p[0], p[1], p[2])] = true
+		}
+	}
+	for n := range netze {
+		for i := 1; i < 255; i++ {
+			if ip := fmt.Sprintf("%s.%d", n, i); !eigen[ip] {
+				kandidaten[net.JoinHostPort(ip, strconv.Itoa(HelferPort))] = true
 			}
-		}()
+		}
 	}
 	if u, err := net.ListenPacket("udp4", ":0"); err == nil {
-		eigen := eigeneAdressen()
 		u.WriteTo([]byte("WEECOMP-HELFER?"), &net.UDPAddr{IP: net.IPv4bcast, Port: HelferPort})
 		u.SetReadDeadline(time.Now().Add(800 * time.Millisecond))
 		b := make([]byte, 64)
@@ -267,20 +272,44 @@ func HelferSuchen(ctx context.Context) []HelferInfo {
 			if err != nil {
 				break
 			}
-			var port, kerne, clang int
-			if _, err := fmt.Sscanf(string(b[:n]), "WEECOMP-HELFER %d %d %d", &port, &kerne, &clang); err != nil {
+			var port int
+			if _, err := fmt.Sscanf(string(b[:n]), "WEECOMP-HELFER %d", &port); err != nil {
 				continue
 			}
-			ip := von.(*net.UDPAddr).IP.String()
-			if eigen[ip] {
-				continue
+			if ip := von.(*net.UDPAddr).IP.String(); !eigen[ip] {
+				kandidaten[net.JoinHostPort(ip, strconv.Itoa(port))] = true
 			}
-			a := net.JoinHostPort(ip, strconv.Itoa(port))
-			mu.Lock()
-			gefunden[a] = HelferInfo{Adresse: a, Kerne: kerne, Clang: clang}
-			mu.Unlock()
 		}
 		u.Close()
+	}
+	for a := range kandidaten {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c, err := (&net.Dialer{Timeout: 500 * time.Millisecond}).DialContext(ctx, "tcp", a)
+			if err != nil {
+				return
+			}
+			c.Close()
+			r, err := cl.Get("http://" + a + "/info")
+			if err != nil {
+				return
+			}
+			defer r.Body.Close()
+			var i HelferInfo
+			if json.NewDecoder(r.Body).Decode(&i) == nil && i.Kerne > 0 {
+				i.Adresse = a
+				k := i.ID
+				if k == "" {
+					k = a
+				}
+				mu.Lock()
+				if _, da := gefunden[k]; !da || !strings.HasPrefix(a, "172.") {
+					gefunden[k] = i // LAN-Adresse vor Docker-Brücke
+				}
+				mu.Unlock()
+			}
+		}()
 	}
 	wg.Wait()
 	var l []HelferInfo

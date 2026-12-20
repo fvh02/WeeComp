@@ -23,11 +23,17 @@ func TestHelferEcht(t *testing.T) {
 		t.Fatal(err)
 	}
 	flags := kit.ersetzen(bj.Compile, os.Getenv("WEECOMP_SDK"))
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if err := HelferAn("clang++"); err != nil {
-		t.Fatal(err)
+	h := HelferInfo{Adresse: "127.0.0.1:" + strconv.Itoa(HelferPort)}
+	if l := HelferSuchen(context.Background()); len(l) > 0 {
+		h = l[0] // laufender Helfer im LAN (Rechenhelfer-App)
+		t.Log("found", l)
+	} else {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		if err := HelferAn("clang++"); err != nil {
+			t.Fatal(err)
+		}
+		defer HelferAn("")
 	}
-	defer HelferAn("")
 	q := os.Getenv("WEECOMP_Q")
 	o := t.TempDir()
 	s := time.Now()
@@ -36,7 +42,6 @@ func TestHelferEcht(t *testing.T) {
 	}
 	t.Log("local", time.Since(s))
 	s = time.Now()
-	h := HelferInfo{Adresse: "127.0.0.1:" + strconv.Itoa(HelferPort)}
 	if err := fernKompilieren(context.Background(), h, "clang++", flags, kit.Profil, dateiHash(kit.Profil), q, o+"/fern.o"); err != nil {
 		t.Fatal(err)
 	}
