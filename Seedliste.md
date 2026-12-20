@@ -56,7 +56,8 @@ Version `n` = stable, `n.x` = experimental based on stable `n`. Newest first.
 
 | Version | Seed | Based on | Date | Apple TV | Changes |
 |---|---|---|---|---|---|
-| 3.1 | [`0332045e7d61`](seeds/0332045e7d61.json) | all games 1.1 | 2026-12-20 09:16 | untested | own PGO profile and vertex formats recorded in gameplay, floating-point registers as local variables, fast paired singles (generator option `fpr`), ahead-of-time vertex loaders, translated REL module, button remapping in the settings |
+| 3.1 | [`0332045e7d61`](seeds/0332045e7d61.json) | 3.0 | 2026-12-20 09:16 | untested | PGO profile and vertex formats recorded in gameplay instead of boot/intro/menus, button remapping in the settings |
+| 3.0 | [`cda364a9d14c`](seeds/cda364a9d14c.json) | all games 1.1 | 2026-12-17 18:44 | untested | own PGO profile, floating-point registers as local variables, fast paired singles (generator option `fpr`), ahead-of-time vertex loaders, translated REL module |
 
 ## All games
 

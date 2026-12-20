@@ -36,7 +36,7 @@ Server: Linux x86-64, dual core, unlimited speed, values are emulation speed (10
 | Seed | Type | Version | Based on | Date | Kit · profile | Changes | Server | Apple TV |
 |---|---|---|---|---|---|---|---|---|
 | [`0332045e7d61`](../seeds/0332045e7d61.json) | experimental | 3.1 | 3.0 | 2026-12-20 09:16 | lto-16299f55a531 | PGO profile and vertex formats recorded in gameplay, button remapping in the settings | – | untested |
-| [`cda364a9d14c`](../seeds/cda364a9d14c.json) | test | 3.0 | all games 1.1 | 2026-12-17 18:44 | lto-77c841b3129c | own PGO profile, CPU track (`fpr`), AOT vertex loaders, translated REL module | – | untested |
+| [`cda364a9d14c`](../seeds/cda364a9d14c.json) | experimental | 3.0 | all games 1.1 | 2026-12-17 18:44 | lto-77c841b3129c | own PGO profile, CPU track (`fpr`), AOT vertex loaders, translated REL module | – | untested |
 | [`ced924f7b7dc`](../seeds/ced924f7b7dc.json) | experimental | all games 1.1 | – | 2026-12-16 11:24 | lto-aaa2aafd7636 · rmcp-1622547b71ee | see all games | REL module translated (116,070 → 11 missing blocks): intro video 53 % median (31 % before, 25 % without AOT), CPU thread −60 %; intro 64 % (69 % without AOT, different scene timing) | untested |
 
 ## All games (general seeds)

@@ -28,4 +28,5 @@ Measured in speed, not FPS: when the emulation can't keep up, the whole Wii runs
 | Version | Seed | Apple TV | Server |
 |---|---|---|---|
 | 3.1 | [`0332045e7d61`](../seeds/0332045e7d61.json) | untested | – |
+| 3.0 | [`cda364a9d14c`](../seeds/cda364a9d14c.json) | untested | – |
 | 1.1 | [`ced924f7b7dc`](../seeds/ced924f7b7dc.json) | untested | intro 31–89 % (min 29 %); without AOT 29–74 %; ~116,000 blocks not pre-translated, most of the game code |
