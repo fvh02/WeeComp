@@ -6,7 +6,7 @@
 
 | Game | Status |
 |---|---|
-| Mii creation | 🔵 Work in Progress (needs a game with `RFLRes01.arc` on its disc; confirmed: Mario Kart Wii, Mario Party 8) |
+| [Mii creation](games/MiiCreation.md) | [🔵 Work in Progress](games/MiiCreation.md) |
 | Animal Crossing: City Folk | 🟣 Untested |
 | Another Code: R – A Journey into Lost Memories | 🟣 Untested |
 | Arc Rise Fantasia | 🟣 Untested |

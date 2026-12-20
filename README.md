@@ -92,7 +92,7 @@ Missing LTO kit, Clang ≥ 23 or profile → normal kit.
 
 - GameCube controller, Wii Remote + Nunchuk, sideways Wii Remote
 - Up to 4 players
-- Mii editor: needs a game with the Mii parts file `RFLRes01.arc` on its disc (confirmed: Mario Kart Wii, Mario Party 8)
+- Mii editor
 - Resolution, aspect ratio, frame rate, performance overlay
 
 ## Requirements
