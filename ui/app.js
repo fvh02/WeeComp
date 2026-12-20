@@ -241,6 +241,7 @@ function einrichtung() {
   }
   const j = $("#jobs");
   if (document.activeElement !== j) { j.value = e.jobs || ""; j.placeholder = e.kerne; }
+  $("#helfen").checked = !!e.helfen;
   const k = $("#schluessel");
   if (document.activeElement !== k) k.placeholder = e.schluessel ? "••••••••••••••••" : "";
   $("#schluessel-loeschen").disabled = !e.schluessel;
@@ -275,6 +276,10 @@ $("#hinzufuegen").onclick = hinzufuegen;
 for (const b of document.querySelectorAll("[data-waehlen]")) b.onclick = async () => { await api("waehlen", {was: b.dataset.waehlen}); laden(); };
 for (const b of document.querySelectorAll("[data-laden]")) b.onclick = async () => { await api("laden", {was: b.dataset.laden}); laden(); };
 $("#jobs").onchange = e => api("einstellung", {jobs: Number(e.target.value) || 0});
+$("#helfen").onchange = async e => {
+  await api("einstellung", {helfen: e.target.checked});
+  laden();
+};
 $("#schluessel").onchange = async e => { const r = await api("einstellung", {schluessel: e.target.value}); e.target.value = ""; laden(); };
 $("#miis-loeschen").onclick = async () => { await api("einstellung", {miis: ""}); laden(); };
 $("#schluessel-loeschen").onclick = async () => { await api("einstellung", {schluessel: ""}); laden(); };

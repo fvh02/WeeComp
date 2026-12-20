@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -36,6 +37,7 @@ type Einstellungen struct {
 	MitSpiel   bool              `json:"mitSpiel"`
 	Schluessel string            `json:"schluessel,omitempty"` // Disc-Schlüssel (hex), nur für ISO/WBFS
 	Miis       string            `json:"miis,omitempty"`       // RFL_DB.dat des Nutzers, kommt in jede IPA
+	Helfen     bool              `json:"helfen,omitempty"`     // für andere PCs im LAN mitkompilieren
 }
 
 var (
@@ -79,4 +81,19 @@ func schluesselSetzen(h string) bool {
 	}
 	disc.Schluessel[0] = k
 	return true
+}
+
+// helfenSetzen: Helfer starten oder stoppen; Fehler (Port belegt, kein clang) schaltet aus
+func helfenSetzen(an bool) error {
+	clang := ""
+	if an {
+		if clang = einst.Clang; clang == "" {
+			clang = bau.ClangSuchen()
+		}
+		if clang == "" {
+			bau.HelferAn("")
+			return errors.New("clang missing")
+		}
+	}
+	return bau.HelferAn(clang)
 }

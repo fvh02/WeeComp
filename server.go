@@ -104,6 +104,9 @@ func werkzeugZustand() map[string]any {
 func serverStarten() (string, error) {
 	// Seeds von GitHub holen (Oberfläche liest sie beim nächsten Laden)
 	go seed.Aktualisieren(context.Background(), filepath.Join(bau.Datenordner(), "seeds"))
+	if einst.Helfen && helfenSetzen(true) != nil {
+		einst.Helfen = false
+	}
 	tok := make([]byte, 16)
 	rand.Read(tok)
 	token := hex.EncodeToString(tok)
@@ -142,7 +145,7 @@ func serverStarten() (string, error) {
 		auftragMu.Unlock()
 		json.NewEncoder(w).Encode(map[string]any{
 			"einstellungen": map[string]any{"ausgabe": e.Ausgabe, "jobs": e.Jobs, "mitSpiel": e.MitSpiel,
-				"steuerung": e.Steuerung, "seeds": e.Seeds, "kerne": runtime.NumCPU(), "p12pass": e.P12Pass != "", "schluessel": e.Schluessel != ""},
+				"steuerung": e.Steuerung, "seeds": e.Seeds, "kerne": runtime.NumCPU(), "helfen": e.Helfen, "p12pass": e.P12Pass != "", "schluessel": e.Schluessel != ""},
 			"seeds":  seedAuswahl(e.Spiele),
 			"spiele": e.Spiele, "werkzeuge": werkzeugZustand(), "auftrag": a, "schritte": bau.Schritte})
 	})
@@ -214,6 +217,14 @@ func serverStarten() (string, error) {
 				}
 			case "mitSpiel":
 				einst.MitSpiel, _ = v.(bool)
+			case "helfen":
+				an, _ := v.(bool)
+				if err := helfenSetzen(an); err != nil {
+					einstMu.Unlock()
+					http.Error(w, err.Error(), 400)
+					return
+				}
+				einst.Helfen = an
 			case "p12pass":
 				einst.P12Pass, _ = v.(string)
 			case "miis":

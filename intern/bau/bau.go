@@ -414,37 +414,86 @@ func Ausfuehren(ctx context.Context, a Auftrag, melden func(Ereignis)) (ipa stri
 	arbeiten := make(chan string)
 	var wg sync.WaitGroup
 	start := time.Now()
+	// Helfer im LAN (anderer PC mit eingeschaltetem „Share computing power“, gleiche clang-Hauptversion)
+	var helfer []HelferInfo
+	fremdKerne := 0
+	if v := clangHauptversion(a.Clang); v > 0 {
+		for _, h := range HelferSuchen(ctx) {
+			if h.Clang == v {
+				helfer = append(helfer, h)
+				fremdKerne += h.Kerne
+			}
+		}
+	}
+	profilHash := ""
+	if kit.Profil != "" {
+		profilHash = dateiHash(kit.Profil)
+	}
+	zusatz := ""
+	if fremdKerne > 0 {
+		zusatz = fmt.Sprintf(" · +%d cores", fremdKerne)
+	}
+	// eine Datei kompilieren, lokal (h == nil) oder beim Helfer; false = Helfer nicht mehr verwenden
+	kompilieren := func(q string, h *HelferInfo) bool {
+		o := filepath.Join(obj, strings.TrimSuffix(filepath.Base(q), ".cpp")+".o")
+		hs := dateiHash(q) + "-" + befehlsHash
+		if alt, _ := os.ReadFile(o + ".hash"); string(alt) == hs {
+			if _, err := os.Stat(o); err == nil {
+				n := fertig.Add(1)
+				m(3, float64(n)/float64(len(quellen)), "%d / %d%s", n, len(quellen), zusatz)
+				return true
+			}
+		}
+		weiter := true
+		var err error
+		var out []byte
+		if h != nil {
+			// Fehler beim Helfer (Netz, abgeschaltet, Compilerfehler): diese Datei lokal
+			if err = fernKompilieren(ctx, *h, a.Clang, flags, kit.Profil, profilHash, q, o); err != nil && ctx.Err() == nil {
+				weiter = false
+				h = nil
+			}
+		}
+		if h == nil {
+			c := exec.CommandContext(ctx, a.Clang, append(append([]string{}, flags...), "-c", q, "-o", o)...)
+			versteckt(c)
+			out, err = c.CombinedOutput()
+		}
+		if err != nil {
+			fmu.Lock()
+			if ersterFehler == nil {
+				ersterFehler = fmt.Errorf("%s: %v %s", filepath.Base(q), err, letzteZeile(out))
+			}
+			fmu.Unlock()
+			return weiter
+		}
+		os.WriteFile(o+".hash", []byte(hs), 0o644)
+		n := fertig.Add(1)
+		rest := time.Duration(float64(time.Since(start)) / float64(n) * float64(int64(len(quellen))-n))
+		m(3, float64(n)/float64(len(quellen)), "%d / %d · %s left%s", n, len(quellen), dauer(rest), zusatz)
+		return weiter
+	}
 	for j := 0; j < a.Jobs; j++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for q := range arbeiten {
-				o := filepath.Join(obj, strings.TrimSuffix(filepath.Base(q), ".cpp")+".o")
-				h := dateiHash(q) + "-" + befehlsHash
-				if alt, _ := os.ReadFile(o + ".hash"); string(alt) == h {
-					if _, err := os.Stat(o); err == nil {
-						n := fertig.Add(1)
-						m(3, float64(n)/float64(len(quellen)), "%d / %d", n, len(quellen))
-						continue
-					}
-				}
-				args := append(append([]string{}, flags...), "-c", q, "-o", o)
-				c := exec.CommandContext(ctx, a.Clang, args...)
-				versteckt(c)
-				if out, err := c.CombinedOutput(); err != nil {
-					fmu.Lock()
-					if ersterFehler == nil {
-						ersterFehler = fmt.Errorf("%s: %v %s", filepath.Base(q), err, letzteZeile(out))
-					}
-					fmu.Unlock()
-					continue
-				}
-				os.WriteFile(o+".hash", []byte(h), 0o644)
-				n := fertig.Add(1)
-				rest := time.Duration(float64(time.Since(start)) / float64(n) * float64(int64(len(quellen))-n))
-				m(3, float64(n)/float64(len(quellen)), "%d / %d · %s left", n, len(quellen), dauer(rest))
+				kompilieren(q, nil)
 			}
 		}()
+	}
+	for _, h := range helfer {
+		for j := 0; j < h.Kerne; j++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for q := range arbeiten {
+					if !kompilieren(q, &h) {
+						return
+					}
+				}
+			}()
+		}
 	}
 	for _, q := range quellen {
 		if ctx.Err() != nil || ersterFehler != nil {
