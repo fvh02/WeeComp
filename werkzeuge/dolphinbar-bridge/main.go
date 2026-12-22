@@ -161,7 +161,7 @@ func (b *bruecke) runde() {
 		b.plaetze[frei] = p
 		b.mu.Unlock()
 		g.Schreiben([]byte{0x11, 0x10 << frei}) // LED zeigt den Platz
-		b.melden("Wiimote %d connected", frei+1)
+		b.melden("Wiimote %d connected (Wiimote-Brücke: %s)", frei+1, adresse())
 		go b.netz(p)
 		go b.wiimote(p)
 	}
@@ -245,7 +245,19 @@ func (b *bruecke) trennen(p *platz) {
 	b.melden("Wiimote %d disconnected", p.nr+1)
 }
 
-// adressen: IPv4-Adressen dieses Rechners im Heimnetz (für die Einstellung „Wiimote-Brücke“ der App)
+// adresse: die IPv4-Adresse, über die dieser Rechner ins Netz geht (Schnittstelle der Standardroute; es wird
+// nichts gesendet) – das trägt man in der App unter „Wiimote-Brücke“ ein. Ohne Route: alle Heimnetz-Adressen.
+func adresse() string {
+	if c, err := net.Dial("udp4", "192.0.2.1:9"); err == nil {
+		defer c.Close()
+		if a := c.LocalAddr().(*net.UDPAddr).IP; a.IsPrivate() {
+			return a.String()
+		}
+	}
+	return strings.Join(adressen(), " / ")
+}
+
+// adressen: IPv4-Adressen dieses Rechners im Heimnetz
 func adressen() []string {
 	var l []string
 	ifs, _ := net.Interfaces()
@@ -273,7 +285,8 @@ func main() {
 		os.Exit(1)
 	}
 	go b.steuerung(c)
-	melden("DolphinBar bridge ready. In the WeeComp app set Controls to real Wii Remotes and Wiimote bridge to: %s", strings.Join(adressen(), " or "))
+	fmt.Printf("\n  Wiimote-Brücke: %s\n\n  (WeeComp app on the Apple TV or iPad: Controls \"Real Wii Remote\", Wiimote-Brücke = this address)\n\n", adresse())
+	melden("DolphinBar bridge ready, waiting for Wii Remotes")
 	for {
 		b.runde()
 		time.Sleep(2 * time.Second)
