@@ -109,7 +109,7 @@ Missing LTO kit, Clang ≥ 23 or profile → normal kit.
 Untested. Needs a Raspberry Pi or other Linux device with Bluetooth near the TV.
 
 1. On the Pi: `sudo sh werkzeuge/wiibruecke/installieren.sh`
-2. Hostname `wiibruecke`, or set it in the app under Wiimote-Brücke
+2. Hostname `wiibruecke`, or set it in the app under Wii Remote bridge
 3. Build with **Real Wii Remote**
 4. Press 1 and 2
 
@@ -121,7 +121,11 @@ No Raspberry Pi needed: the DolphinBar pairs the Wii Remotes and is the sensor b
 
 1. DolphinBar in mode 4, plugged into the PC, sensor bar at the screen; pair the Wii Remotes (sync button on the DolphinBar, then 1 and 2)
 2. Run `dolphinbar-bridge.exe` (Windows, allow it on private networks) or `dolphinbar-bridge` (Linux, once: `sudo cp 99-dolphinbar.rules /etc/udev/rules.d/ && sudo udevadm trigger`)
-3. In the app: Controls **Real Wii Remote**, Wiimote-Brücke = the address the bridge prints
+3. In the app: Controls **Real Wii Remote**, Wii Remote bridge = the address the bridge prints
+
+### DolphinBar directly on the iPhone or iPad
+
+One Wii Remote, no Nunchuk, no motion. DolphinBar in mode 1 (mouse and keyboard), plugged into the iPhone or iPad with a USB adapter. In the app: Controls **DolphinBar (USB)**, then Button mapping: tap a button and press it on the Wii Remote. The pointer follows the mouse movement. Untested.
 
 ## Build
 

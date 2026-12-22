@@ -8,6 +8,9 @@
 #import <Foundation/Foundation.h>
 #import <GameController/GameController.h>
 
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
 #include <functional>
 #include <string>
 
@@ -97,6 +100,66 @@ private:
   GCExtendedGamepad* m_pad;
 };
 
+#if !TARGET_OS_TV
+// DolphinBar am iPad (Modus 1, Maus + Tastatur): Tasten der Wiimote kommen als Tasten oder Mausklicks, der
+// Zeiger als Mausbewegung. Gerät "GCController/0/DolphinBar": "Key 0x28" (HID-Code), "Click Left/Right/Middle",
+// "Cursor X+/X-/Y+/Y-" (aufsummierte Mausbewegung, -1..1)
+std::atomic<float> g_cursor_x{0.f}, g_cursor_y{0.f};
+
+class EingabeFunktion final : public Core::Device::Input
+{
+public:
+  EingabeFunktion(std::string name, std::function<float()> lesen)
+      : m_name(std::move(name)), m_lesen(std::move(lesen))
+  {
+  }
+  std::string GetName() const override { return m_name; }
+  ControlState GetState() const override { return std::max(0.f, m_lesen()); }
+
+private:
+  std::string m_name;
+  std::function<float()> m_lesen;
+};
+
+class DolphinBarDevice final : public Core::Device
+{
+public:
+  DolphinBarDevice()
+  {
+    for (GCKeyCode k = 0x04; k <= 0xE7; ++k)
+    {
+      char name[16];
+      std::snprintf(name, sizeof(name), "Key 0x%02X", unsigned(k));
+      AddInput(new EingabeFunktion(name, [k] {
+        GCKeyboardInput* t = GCKeyboard.coalescedKeyboard.keyboardInput;
+        return t && [t buttonForKeyCode:k].pressed ? 1.f : 0.f;
+      }));
+    }
+    auto klick = [&](const char* name, GCControllerButtonInput* (^get)(GCMouseInput*)) {
+      AddInput(new EingabeFunktion(name, [get] {
+        GCMouseInput* m = GCMouse.current.mouseInput;
+        return m && get(m).pressed ? 1.f : 0.f;
+      }));
+    };
+    klick("Click Left", ^(GCMouseInput* m) { return m.leftButton; });
+    klick("Click Right", ^(GCMouseInput* m) { return m.rightButton; });
+    klick("Click Middle", ^(GCMouseInput* m) { return m.middleButton; });
+    AddInput(new EingabeFunktion("Cursor X+", [] { return g_cursor_x.load(); }));
+    AddInput(new EingabeFunktion("Cursor X-", [] { return -g_cursor_x.load(); }));
+    AddInput(new EingabeFunktion("Cursor Y+", [] { return g_cursor_y.load(); }));
+    AddInput(new EingabeFunktion("Cursor Y-", [] { return -g_cursor_y.load(); }));
+    // Zeiger: Mausbewegung aufsummieren (gesperrter Mauszeiger im Spiel liefert Rohwerte)
+    GCMouse.current.mouseInput.mouseMovedHandler = ^(GCMouseInput*, float dx, float dy) {
+      constexpr float schritt = 1.f / 600.f;
+      g_cursor_x = std::clamp(g_cursor_x.load() + dx * schritt, -1.f, 1.f);
+      g_cursor_y = std::clamp(g_cursor_y.load() + dy * schritt, -1.f, 1.f);
+    };
+  }
+  std::string GetName() const override { return "DolphinBar"; }
+  std::string GetSource() const override { return "GCController"; }
+};
+#endif
+
 class Backend final : public ciface::InputBackend
 {
 public:
@@ -112,12 +175,20 @@ public:
                                    object:nil
                                     queue:nil
                                usingBlock:^(NSNotification*) { ci_ptr->RefreshDevices(); }];
+#if !TARGET_OS_TV
+    for (NSNotificationName n in @[GCMouseDidConnectNotification, GCKeyboardDidConnectNotification])
+      [m_weitere addObject:[nc addObserverForName:n object:nil queue:nil usingBlock:^(NSNotification*) {
+                  ci_ptr->RefreshDevices();
+                }]];
+#endif
     [::GCController startWirelessControllerDiscoveryWithCompletionHandler:nil];
   }
   ~Backend() override
   {
     [[NSNotificationCenter defaultCenter] removeObserver:m_connect];
     [[NSNotificationCenter defaultCenter] removeObserver:m_disconnect];
+    for (id o in m_weitere)
+      [[NSNotificationCenter defaultCenter] removeObserver:o];
   }
 
   void PopulateDevices() override
@@ -127,11 +198,15 @@ public:
       if (c.extendedGamepad)
         GetControllerInterface().AddDevice(std::make_shared<GamepadDevice>(c));
     }
+#if !TARGET_OS_TV
+    GetControllerInterface().AddDevice(std::make_shared<DolphinBarDevice>());
+#endif
   }
 
 private:
   id m_connect;
   id m_disconnect;
+  NSMutableArray* m_weitere = [NSMutableArray array];
 };
 }  // namespace
 

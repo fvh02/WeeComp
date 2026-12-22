@@ -82,50 +82,50 @@ const std::vector<Eigenschaft>& Eigenschaften()
 {
   using W = MiiWerte;
   static const std::vector<Eigenschaft> e = {
-      {"Kopf", "Kopfform", {0x20, 16, 0, 3}, 0, 7, {}, &W::faceline_type, Art::Typ},
-      {"Kopf", "Hautfarbe", {0x20, 16, 3, 3}, 0, 5, {}, &W::faceline_color, Art::Farbe, MII_HAUT},
-      {"Kopf", "Gesichtsmerkmal", {0x20, 16, 6, 4}, 0, 11, {}, &W::faceline_texture, Art::Typ},
-      {"Haare", "Frisur", {0x22, 16, 0, 7}, 0, 71, {}, &W::hair_type, Art::Typ},
-      {"Haare", "Haarfarbe", {0x22, 16, 7, 3}, 0, 7, {}, &W::hair_color, Art::Farbe, MII_HAAR},
-      {"Haare", "Scheitel", {0x22, 16, 10, 1}, 0, 1, {"Normal", "Gespiegelt"}, &W::hair_flip, Art::Auswahl},
-      {"Brauen", "Augenbrauen", {0x24, 32, 0, 5}, 0, 23, {}, &W::eyebrow_type, Art::Typ},
-      {"Brauen", "Farbe", {0x24, 32, 16, 3}, 0, 7, {}, &W::eyebrow_color, Art::Farbe, MII_HAAR},
-      {"Brauen", "Größe", {0x24, 32, 19, 4}, 0, 8, {}, &W::eyebrow_scale},
-      {"Brauen", "Höhe", {0x24, 32, 23, 5}, 3, 18, {}, &W::eyebrow_y},
-      {"Brauen", "Abstand", {0x24, 32, 28, 4}, 0, 12, {}, &W::eyebrow_x},
-      {"Brauen", "Drehung", {0x24, 32, 6, 4}, 0, 11, {}, &W::eyebrow_rotate},
-      {"Augen", "Augen", {0x28, 32, 0, 6}, 0, 47, {}, &W::eye_type, Art::Typ},
-      {"Augen", "Farbe", {0x28, 32, 16, 3}, 0, 5, {}, &W::eye_color, Art::Farbe, MII_AUGE},
-      {"Augen", "Größe", {0x28, 32, 20, 3}, 0, 7, {}, &W::eye_scale},
-      {"Augen", "Höhe", {0x28, 32, 11, 5}, 0, 18, {}, &W::eye_y},
-      {"Augen", "Abstand", {0x28, 32, 23, 4}, 0, 12, {}, &W::eye_x},
-      {"Augen", "Drehung", {0x28, 32, 8, 3}, 0, 7, {}, &W::eye_rotate},
-      {"Nase", "Nase", {0x2C, 16, 0, 4}, 0, 11, {}, &W::nose_type, Art::Typ},
-      {"Nase", "Größe", {0x2C, 16, 4, 4}, 0, 8, {}, &W::nose_scale},
-      {"Nase", "Höhe", {0x2C, 16, 8, 5}, 0, 18, {}, &W::nose_y},
-      {"Mund", "Mund", {0x2E, 16, 0, 5}, 0, 23, {}, &W::mouth_type, Art::Typ},
-      {"Mund", "Farbe", {0x2E, 16, 5, 2}, 0, 2, {}, &W::mouth_color, Art::Farbe, MII_MUND},
-      {"Mund", "Größe", {0x2E, 16, 7, 4}, 0, 8, {}, &W::mouth_scale},
-      {"Mund", "Höhe", {0x2E, 16, 11, 5}, 0, 18, {}, &W::mouth_y},
-      {"Brille", "Brille", {0x30, 16, 0, 4}, 0, 8, {}, &W::glass_type, Art::Typ},
-      {"Brille", "Farbe", {0x30, 16, 4, 3}, 0, 5, {}, &W::glass_color, Art::Farbe, MII_BRILLE},
-      {"Brille", "Größe", {0x30, 16, 8, 3}, 0, 7, {}, &W::glass_scale},
-      {"Brille", "Höhe", {0x30, 16, 11, 5}, 0, 20, {}, &W::glass_y},
-      {"Bart", "Schnurrbart", {0x32, 16, 0, 2}, 0, 3, {}, &W::mustache, Art::Typ},
-      {"Bart", "Bart", {0x32, 16, 2, 2}, 0, 3, {}, &W::beard_type, Art::Typ},
-      {"Bart", "Farbe", {0x32, 16, 4, 3}, 0, 7, {}, &W::beard_color, Art::Farbe, MII_HAAR},
-      {"Bart", "Größe", {0x32, 16, 7, 4}, 0, 8, {}, &W::beard_scale},
-      {"Bart", "Höhe", {0x32, 16, 11, 5}, 0, 16, {}, &W::beard_y},
-      {"Mal", "Muttermal", {0x34, 16, 0, 1}, 0, 1, {"Aus", "An"}, &W::mole_type, Art::Auswahl},
-      {"Mal", "Größe", {0x34, 16, 1, 4}, 0, 8, {}, &W::mole_scale},
-      {"Mal", "Höhe", {0x34, 16, 5, 5}, 0, 30, {}, &W::mole_y},
-      {"Mal", "Position", {0x34, 16, 10, 5}, 0, 16, {}, &W::mole_x},
-      {"Profil", "Geschlecht", {0x00, 16, 1, 1}, 0, 1, {"Männlich", "Weiblich"}, nullptr, Art::Auswahl},
-      {"Profil", "Lieblingsfarbe", {0x00, 16, 11, 4}, 0, 11, {}, &W::fav_color, Art::Farbe, MII_LIEBLING},
-      {"Profil", "Geburtsmonat", {0x00, 16, 2, 4}, 0, 12, {}},
-      {"Profil", "Geburtstag", {0x00, 16, 6, 5}, 0, 31, {}},
-      {"Profil", "Größe", {0x16, 8, 0, 8}, 0, 127, {}},
-      {"Profil", "Gewicht", {0x17, 8, 0, 8}, 0, 127, {}},
+      {"Head", "Face shape", {0x20, 16, 0, 3}, 0, 7, {}, &W::faceline_type, Art::Typ},
+      {"Head", "Skin color", {0x20, 16, 3, 3}, 0, 5, {}, &W::faceline_color, Art::Farbe, MII_HAUT},
+      {"Head", "Facial feature", {0x20, 16, 6, 4}, 0, 11, {}, &W::faceline_texture, Art::Typ},
+      {"Hair", "Hairstyle", {0x22, 16, 0, 7}, 0, 71, {}, &W::hair_type, Art::Typ},
+      {"Hair", "Hair color", {0x22, 16, 7, 3}, 0, 7, {}, &W::hair_color, Art::Farbe, MII_HAAR},
+      {"Hair", "Parting", {0x22, 16, 10, 1}, 0, 1, {"Normal", "Flipped"}, &W::hair_flip, Art::Auswahl},
+      {"Eyebrows", "Eyebrows", {0x24, 32, 0, 5}, 0, 23, {}, &W::eyebrow_type, Art::Typ},
+      {"Eyebrows", "Color", {0x24, 32, 16, 3}, 0, 7, {}, &W::eyebrow_color, Art::Farbe, MII_HAAR},
+      {"Eyebrows", "Size", {0x24, 32, 19, 4}, 0, 8, {}, &W::eyebrow_scale},
+      {"Eyebrows", "Height", {0x24, 32, 23, 5}, 3, 18, {}, &W::eyebrow_y},
+      {"Eyebrows", "Spacing", {0x24, 32, 28, 4}, 0, 12, {}, &W::eyebrow_x},
+      {"Eyebrows", "Rotation", {0x24, 32, 6, 4}, 0, 11, {}, &W::eyebrow_rotate},
+      {"Eyes", "Eyes", {0x28, 32, 0, 6}, 0, 47, {}, &W::eye_type, Art::Typ},
+      {"Eyes", "Color", {0x28, 32, 16, 3}, 0, 5, {}, &W::eye_color, Art::Farbe, MII_AUGE},
+      {"Eyes", "Size", {0x28, 32, 20, 3}, 0, 7, {}, &W::eye_scale},
+      {"Eyes", "Height", {0x28, 32, 11, 5}, 0, 18, {}, &W::eye_y},
+      {"Eyes", "Spacing", {0x28, 32, 23, 4}, 0, 12, {}, &W::eye_x},
+      {"Eyes", "Rotation", {0x28, 32, 8, 3}, 0, 7, {}, &W::eye_rotate},
+      {"Nose", "Nose", {0x2C, 16, 0, 4}, 0, 11, {}, &W::nose_type, Art::Typ},
+      {"Nose", "Size", {0x2C, 16, 4, 4}, 0, 8, {}, &W::nose_scale},
+      {"Nose", "Height", {0x2C, 16, 8, 5}, 0, 18, {}, &W::nose_y},
+      {"Mouth", "Mouth", {0x2E, 16, 0, 5}, 0, 23, {}, &W::mouth_type, Art::Typ},
+      {"Mouth", "Color", {0x2E, 16, 5, 2}, 0, 2, {}, &W::mouth_color, Art::Farbe, MII_MUND},
+      {"Mouth", "Size", {0x2E, 16, 7, 4}, 0, 8, {}, &W::mouth_scale},
+      {"Mouth", "Height", {0x2E, 16, 11, 5}, 0, 18, {}, &W::mouth_y},
+      {"Glasses", "Glasses", {0x30, 16, 0, 4}, 0, 8, {}, &W::glass_type, Art::Typ},
+      {"Glasses", "Color", {0x30, 16, 4, 3}, 0, 5, {}, &W::glass_color, Art::Farbe, MII_BRILLE},
+      {"Glasses", "Size", {0x30, 16, 8, 3}, 0, 7, {}, &W::glass_scale},
+      {"Glasses", "Height", {0x30, 16, 11, 5}, 0, 20, {}, &W::glass_y},
+      {"Beard", "Mustache", {0x32, 16, 0, 2}, 0, 3, {}, &W::mustache, Art::Typ},
+      {"Beard", "Beard", {0x32, 16, 2, 2}, 0, 3, {}, &W::beard_type, Art::Typ},
+      {"Beard", "Color", {0x32, 16, 4, 3}, 0, 7, {}, &W::beard_color, Art::Farbe, MII_HAAR},
+      {"Beard", "Size", {0x32, 16, 7, 4}, 0, 8, {}, &W::beard_scale},
+      {"Beard", "Height", {0x32, 16, 11, 5}, 0, 16, {}, &W::beard_y},
+      {"Mole", "Mole", {0x34, 16, 0, 1}, 0, 1, {"Off", "On"}, &W::mole_type, Art::Auswahl},
+      {"Mole", "Size", {0x34, 16, 1, 4}, 0, 8, {}, &W::mole_scale},
+      {"Mole", "Height", {0x34, 16, 5, 5}, 0, 30, {}, &W::mole_y},
+      {"Mole", "Position", {0x34, 16, 10, 5}, 0, 16, {}, &W::mole_x},
+      {"Profile", "Gender", {0x00, 16, 1, 1}, 0, 1, {"Male", "Female"}, nullptr, Art::Auswahl},
+      {"Profile", "Favorite color", {0x00, 16, 11, 4}, 0, 11, {}, &W::fav_color, Art::Farbe, MII_LIEBLING},
+      {"Profile", "Birth month", {0x00, 16, 2, 4}, 0, 12, {}},
+      {"Profile", "Birthday", {0x00, 16, 6, 5}, 0, 31, {}},
+      {"Profile", "Body height", {0x16, 8, 0, 8}, 0, 127, {}},
+      {"Profile", "Weight", {0x17, 8, 0, 8}, 0, 127, {}},
   };
   return e;
 }
@@ -147,9 +147,9 @@ std::string WertText(const Eigenschaft& e, int v)
   if (!e.namen.empty())
     return std::to_string(v);  // z. B. Brille 1–8 nach „Keine“
   const std::string t = e.titel;
-  if (t == "Geburtsmonat" || t == "Geburtstag")
+  if (t == "Birth month" || t == "Birthday")
     return v ? std::to_string(v) : "–";
-  if (t == "Größe" || t == "Gewicht" || t == "Höhe" || t == "Abstand" || t == "Drehung" || t == "Position")
+  if (t == "Size" || t == "Body height" || t == "Weight" || t == "Height" || t == "Spacing" || t == "Rotation" || t == "Position")
     return std::to_string(v);
   return std::to_string(v + 1);  // Typen und Farben ab 1 zählen
 }
@@ -270,9 +270,9 @@ MiiDaten NeuesMii()
   for (const auto& e : Eigenschaften())
   {
     int v = e.ziel ? standard.*e.ziel : e.min;
-    if (std::string(e.titel) == "Größe" && !e.ziel)
+    if (std::string(e.titel) == "Body height")
       v = 64;
-    if (std::string(e.titel) == "Gewicht")
+    if (std::string(e.titel) == "Weight")
       v = 64;
     WortSchreiben(m.data(), e.feld, uint32_t(v));
   }
@@ -352,13 +352,13 @@ UIImage* KopfBild(const MiiWerte& w, int groesse, float zoom = 1.0f, float mitte
 // Ausschnitt der Teile-Bilder je Abschnitt
 std::pair<float, float> Ausschnitt(const std::string& abschnitt, const std::string& titel)
 {
-  if (abschnitt == "Brauen" || abschnitt == "Augen" || abschnitt == "Brille")
+  if (abschnitt == "Eyebrows" || abschnitt == "Eyes" || abschnitt == "Glasses")
     return {2.6f, 30.0f};
-  if (abschnitt == "Nase")
+  if (abschnitt == "Nose")
     return {2.6f, 24.0f};
-  if (abschnitt == "Mund" || titel == "Schnurrbart")
+  if (abschnitt == "Mouth" || titel == "Mustache")
     return {2.2f, 20.0f};
-  if (titel == "Bart")
+  if (titel == "Beard")
     return {1.6f, 16.0f};
   return {1.0f, 32.0f};
 }
@@ -720,7 +720,7 @@ static constexpr size_t ZEILE_NAME = SIZE_MAX, ZEILE_ERSTELLER = SIZE_MAX - 1, Z
 {
   _abschnitt = size_t(std::max<NSInteger>(0, _leiste.selectedSegmentIndex));
   _zeilen.clear();
-  const bool profil = Abschnitte()[_abschnitt] == "Profil";
+  const bool profil = Abschnitte()[_abschnitt] == "Profile";
   if (profil)
     _zeilen = {ZEILE_NAME, ZEILE_ERSTELLER};
   for (size_t i = 0; i < Eigenschaften().size(); ++i)
@@ -766,12 +766,12 @@ static constexpr size_t ZEILE_NAME = SIZE_MAX, ZEILE_ERSTELLER = SIZE_MAX - 1, Z
     UITableViewCell* c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
     if (z == ZEILE_LOESCHEN)
     {
-      c.textLabel.text = @"Mii löschen";
+      c.textLabel.text = @"Delete Mii";
       c.textLabel.textColor = UIColor.systemRedColor;
     }
     else
     {
-      c.textLabel.text = z == ZEILE_NAME ? @"Name" : @"Erstellt von";
+      c.textLabel.text = z == ZEILE_NAME ? @"Name" : @"Created by";
       c.detailTextLabel.text = NameLesen([self mii].data(), z == ZEILE_NAME ? 0x02 : 0x36);
     }
     return c;
@@ -835,13 +835,13 @@ static constexpr size_t ZEILE_NAME = SIZE_MAX, ZEILE_ERSTELLER = SIZE_MAX - 1, Z
   if (z == ZEILE_NAME || z == ZEILE_ERSTELLER)
   {
     const size_t off = z == ZEILE_NAME ? 0x02 : 0x36;
-    UIAlertController* a = [UIAlertController alertControllerWithTitle:z == ZEILE_NAME ? @"Name" : @"Erstellt von"
+    UIAlertController* a = [UIAlertController alertControllerWithTitle:z == ZEILE_NAME ? @"Name" : @"Created by"
                                                                 message:nil
                                                          preferredStyle:UIAlertControllerStyleAlert];
     NSString* alt = NameLesen([self mii].data(), off);
     [a addTextFieldWithConfigurationHandler:^(UITextField* t) { t.text = alt; }];
-    [a addAction:[UIAlertAction actionWithTitle:@"Abbrechen" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Speichern"
+    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Save"
                                           style:UIAlertActionStyleDefault
                                         handler:^(UIAlertAction*) {
                                           NSString* neu = [a.textFields.firstObject.text
@@ -854,11 +854,11 @@ static constexpr size_t ZEILE_NAME = SIZE_MAX, ZEILE_ERSTELLER = SIZE_MAX - 1, Z
   }
   if (z == ZEILE_LOESCHEN)
   {
-    UIAlertController* a = [UIAlertController alertControllerWithTitle:@"Mii löschen?"
+    UIAlertController* a = [UIAlertController alertControllerWithTitle:@"Delete Mii?"
                                                                 message:nil
                                                          preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"Abbrechen" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Mii löschen"
+    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Delete Mii"
                                           style:UIAlertActionStyleDestructive
                                         handler:^(UIAlertAction*) { [schwach loeschen]; }]];
     [self presentViewController:a animated:YES completion:nil];
@@ -941,7 +941,7 @@ static constexpr size_t ZEILE_NAME = SIZE_MAX, ZEILE_ERSTELLER = SIZE_MAX - 1, Z
   UITableViewCell* c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
   if (ip.section == 0)
   {
-    c.textLabel.text = @"Neues Mii";
+    c.textLabel.text = @"New Mii";
     c.textLabel.enabled = _belegt.size() < PLAETZE;
     return c;
   }

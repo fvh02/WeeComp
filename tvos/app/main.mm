@@ -60,7 +60,19 @@
 // Beim ersten Start: GameCube-Controller an Port 1 auf das GameController-Gerät legen
 // ---------------------------------------------------------------------------------------------
 // Einstellungen (NSUserDefaults, Vorgaben aus Info.plist)
-enum Steuerung : NSInteger { STEUERUNG_GC = 0, STEUERUNG_NUNCHUK = 1, STEUERUNG_SEITLICH = 2, STEUERUNG_ECHT = 3 };
+enum Steuerung : NSInteger
+{
+  STEUERUNG_GC = 0,
+  STEUERUNG_NUNCHUK = 1,
+  STEUERUNG_SEITLICH = 2,
+  STEUERUNG_ECHT = 3,
+  STEUERUNG_DOLPHINBAR = 4,  // nur iPhone/iPad: DolphinBar per USB im Modus 1 (Maus + Tastatur), eine Wiimote
+};
+#if TARGET_OS_TV
+constexpr NSInteger STEUERUNGEN = 4;
+#else
+constexpr NSInteger STEUERUNGEN = 5;
+#endif
 static NSString* const BRUECKE_VORGABE = @"wiibruecke.local";
 
 struct Einstellungen
@@ -76,7 +88,9 @@ struct Einstellungen
     NSString* plist = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"WRSteuerung"];
     const NSInteger vorgabe = [plist isEqualToString:@"wiimote"] ? STEUERUNG_NUNCHUK :
                               [plist isEqualToString:@"seitlich"] ? STEUERUNG_SEITLICH :
-                              [plist isEqualToString:@"echt"] ? STEUERUNG_ECHT : STEUERUNG_GC;
+                              [plist isEqualToString:@"echt"] ? STEUERUNG_ECHT :
+                              [plist isEqualToString:@"dolphinbar"] && STEUERUNGEN > STEUERUNG_DOLPHINBAR ? STEUERUNG_DOLPHINBAR :
+                                                                                                           STEUERUNG_GC;
     [d registerDefaults:@{@"steuerung": @(vorgabe), @"aufloesung": @1, @"seiten": @0, @"fps": @NO, @"aot": @YES, @"leistung": @NO,
                           @"bruecke": BRUECKE_VORGABE}];
     return {[d integerForKey:@"steuerung"], [d integerForKey:@"aufloesung"], [d integerForKey:@"seiten"],
@@ -121,34 +135,44 @@ static const Taste TASTEN_GC[] = {
     {"Stick ←", "Main Stick/Left", "`Left X-`"}, {"Stick →", "Main Stick/Right", "`Left X+`"},
     {"C-Stick ↑", "C-Stick/Up", "`Right Y+`"}, {"C-Stick ↓", "C-Stick/Down", "`Right Y-`"},
     {"C-Stick ←", "C-Stick/Left", "`Right X-`"}, {"C-Stick →", "C-Stick/Right", "`Right X+`"},
-    {"Steuerkreuz ↑", "D-Pad/Up", "`Pad Up`"}, {"Steuerkreuz ↓", "D-Pad/Down", "`Pad Down`"},
-    {"Steuerkreuz ←", "D-Pad/Left", "`Pad Left`"}, {"Steuerkreuz →", "D-Pad/Right", "`Pad Right`"},
+    {"D-Pad ↑", "D-Pad/Up", "`Pad Up`"}, {"D-Pad ↓", "D-Pad/Down", "`Pad Down`"},
+    {"D-Pad ←", "D-Pad/Left", "`Pad Left`"}, {"D-Pad →", "D-Pad/Right", "`Pad Right`"},
 };
 static const Taste TASTEN_NUNCHUK[] = {
     {"A", "Buttons/A", "`Button A`"}, {"B", "Buttons/B", "`Trigger R`"},
     {"1", "Buttons/1", "`Button X`"}, {"2", "Buttons/2", "`Button Y`"},
     {"−", "Buttons/-", "`Options`"}, {"+", "Buttons/+", "`Menu`"}, {"Home", "Buttons/Home", "`Stick L`"},
-    {"Steuerkreuz ↑", "D-Pad/Up", "`Pad Up`"}, {"Steuerkreuz ↓", "D-Pad/Down", "`Pad Down`"},
-    {"Steuerkreuz ←", "D-Pad/Left", "`Pad Left`"}, {"Steuerkreuz →", "D-Pad/Right", "`Pad Right`"},
-    {"Zeiger ↑", "IR/Up", "`Right Y+`"}, {"Zeiger ↓", "IR/Down", "`Right Y-`"},
-    {"Zeiger ←", "IR/Left", "`Right X-`"}, {"Zeiger →", "IR/Right", "`Right X+`"},
-    {"Wiimote schütteln", "Shake/X;Shake/Y;Shake/Z", "`Button B`"},
+    {"D-Pad ↑", "D-Pad/Up", "`Pad Up`"}, {"D-Pad ↓", "D-Pad/Down", "`Pad Down`"},
+    {"D-Pad ←", "D-Pad/Left", "`Pad Left`"}, {"D-Pad →", "D-Pad/Right", "`Pad Right`"},
+    {"Pointer ↑", "IR/Up", "`Right Y+`"}, {"Pointer ↓", "IR/Down", "`Right Y-`"},
+    {"Pointer ←", "IR/Left", "`Right X-`"}, {"Pointer →", "IR/Right", "`Right X+`"},
+    {"Shake Wii Remote", "Shake/X;Shake/Y;Shake/Z", "`Button B`"},
     {"C", "Nunchuk/Buttons/C", "`Shoulder L`"}, {"Z", "Nunchuk/Buttons/Z", "`Trigger L`"},
     {"Nunchuk ↑", "Nunchuk/Stick/Up", "`Left Y+`"}, {"Nunchuk ↓", "Nunchuk/Stick/Down", "`Left Y-`"},
     {"Nunchuk ←", "Nunchuk/Stick/Left", "`Left X-`"}, {"Nunchuk →", "Nunchuk/Stick/Right", "`Left X+`"},
-    {"Nunchuk schütteln", "Nunchuk/Shake/X;Nunchuk/Shake/Y;Nunchuk/Shake/Z", "`Shoulder R`"},
+    {"Shake Nunchuk", "Nunchuk/Shake/X;Nunchuk/Shake/Y;Nunchuk/Shake/Z", "`Shoulder R`"},
 };
 // Wiimote quer (z. B. Jump'n'Runs): 2 = springen, 1 = rennen, Steuerkreuz = linker Stick oder Pad
 static const Taste TASTEN_SEITLICH[] = {
     {"2", "Buttons/2", "`Button A`"}, {"1", "Buttons/1", "`Button X`"},
     {"A", "Buttons/A", "`Button B`"}, {"B", "Buttons/B", "`Trigger R`"},
     {"−", "Buttons/-", "`Options`"}, {"+", "Buttons/+", "`Menu`"}, {"Home", "Buttons/Home", "`Stick L`"},
-    {"Steuerkreuz ↑", "D-Pad/Up", "`Pad Up` | `Left Y+`"}, {"Steuerkreuz ↓", "D-Pad/Down", "`Pad Down` | `Left Y-`"},
-    {"Steuerkreuz ←", "D-Pad/Left", "`Pad Left` | `Left X-`"}, {"Steuerkreuz →", "D-Pad/Right", "`Pad Right` | `Left X+`"},
-    {"Zeiger ↑", "IR/Up", "`Right Y+`"}, {"Zeiger ↓", "IR/Down", "`Right Y-`"},
-    {"Zeiger ←", "IR/Left", "`Right X-`"}, {"Zeiger →", "IR/Right", "`Right X+`"},
-    {"Schütteln", "Shake/X;Shake/Y;Shake/Z", "`Button Y`"},
-    {"Kippen ←", "Tilt/Left", "`Shoulder L`"}, {"Kippen →", "Tilt/Right", "`Shoulder R`"},
+    {"D-Pad ↑", "D-Pad/Up", "`Pad Up` | `Left Y+`"}, {"D-Pad ↓", "D-Pad/Down", "`Pad Down` | `Left Y-`"},
+    {"D-Pad ←", "D-Pad/Left", "`Pad Left` | `Left X-`"}, {"D-Pad →", "D-Pad/Right", "`Pad Right` | `Left X+`"},
+    {"Pointer ↑", "IR/Up", "`Right Y+`"}, {"Pointer ↓", "IR/Down", "`Right Y-`"},
+    {"Pointer ←", "IR/Left", "`Right X-`"}, {"Pointer →", "IR/Right", "`Right X+`"},
+    {"Shake", "Shake/X;Shake/Y;Shake/Z", "`Button Y`"},
+    {"Tilt ←", "Tilt/Left", "`Shoulder L`"}, {"Tilt →", "Tilt/Right", "`Shoulder R`"},
+};
+// DolphinBar (Modus 1): A/B als Mausklick, Steuerkreuz als Pfeiltasten; der Rest wird angelernt, weil die
+// Belegung der DolphinBar nicht dokumentiert ist. Der Zeiger kommt fest aus der Mausbewegung (SchreibeBelegung).
+static const Taste TASTEN_DOLPHINBAR[] = {
+    {"A", "Buttons/A", "`Click Left`"}, {"B", "Buttons/B", "`Click Right`"},
+    {"1", "Buttons/1", ""}, {"2", "Buttons/2", ""},
+    {"−", "Buttons/-", ""}, {"+", "Buttons/+", ""}, {"Home", "Buttons/Home", ""},
+    {"D-Pad ↑", "D-Pad/Up", "`Key 0x52`"}, {"D-Pad ↓", "D-Pad/Down", "`Key 0x51`"},
+    {"D-Pad ←", "D-Pad/Left", "`Key 0x50`"}, {"D-Pad →", "D-Pad/Right", "`Key 0x4F`"},
+    {"Shake", "Shake/X;Shake/Y;Shake/Z", ""},
 };
 static std::span<const Taste> Tasten(NSInteger steuerung)
 {
@@ -157,23 +181,46 @@ static std::span<const Taste> Tasten(NSInteger steuerung)
   case STEUERUNG_GC: return TASTEN_GC;
   case STEUERUNG_NUNCHUK: return TASTEN_NUNCHUK;
   case STEUERUNG_SEITLICH: return TASTEN_SEITLICH;
+  case STEUERUNG_DOLPHINBAR: return TASTEN_DOLPHINBAR;
   }
   return {};
 }
 
 // Controller-Eingänge (Namen aus runtime/tvos/GCController.mm) und ihre Anzeige
 static const char* const EINGAENGE[][2] = {
-    {"", "Keine"},
+    {"", "None"},
     {"Button A", "A"}, {"Button B", "B"}, {"Button X", "X"}, {"Button Y", "Y"},
     {"Shoulder L", "L1"}, {"Shoulder R", "R1"}, {"Trigger L", "L2"}, {"Trigger R", "R2"},
-    {"Stick L", "L3"}, {"Stick R", "R3"}, {"Menu", "Menü"}, {"Options", "Optionen"},
-    {"Pad Up", "Steuerkreuz ↑"}, {"Pad Down", "Steuerkreuz ↓"}, {"Pad Left", "Steuerkreuz ←"}, {"Pad Right", "Steuerkreuz →"},
-    {"Left Y+", "Linker Stick ↑"}, {"Left Y-", "Linker Stick ↓"}, {"Left X-", "Linker Stick ←"}, {"Left X+", "Linker Stick →"},
-    {"Right Y+", "Rechter Stick ↑"}, {"Right Y-", "Rechter Stick ↓"}, {"Right X-", "Rechter Stick ←"}, {"Right X+", "Rechter Stick →"},
+    {"Stick L", "L3"}, {"Stick R", "R3"}, {"Menu", "Menu"}, {"Options", "Options"},
+    {"Pad Up", "D-Pad ↑"}, {"Pad Down", "D-Pad ↓"}, {"Pad Left", "D-Pad ←"}, {"Pad Right", "D-Pad →"},
+    {"Left Y+", "Left stick ↑"}, {"Left Y-", "Left stick ↓"}, {"Left X-", "Left stick ←"}, {"Left X+", "Left stick →"},
+    {"Right Y+", "Right stick ↑"}, {"Right Y-", "Right stick ↓"}, {"Right X-", "Right stick ←"}, {"Right X+", "Right stick →"},
 };
 static NSString* AusdruckFuer(int eingang)
 {
   return eingang ? [NSString stringWithFormat:@"`%s`", EINGAENGE[eingang][0]] : @"";
+}
+// „Key 0x28“ → „Return“, „Click Left“ → „Left click“ (Eingänge des DolphinBar-Geräts aus GCController.mm)
+static NSString* DolphinBarAnzeige(NSString* n)
+{
+  if ([n hasPrefix:@"Click "])
+    return [[n substringFromIndex:6] stringByAppendingString:@" click"];
+  unsigned k = 0;
+  if (![n hasPrefix:@"Key 0x"] || sscanf(n.UTF8String + 6, "%x", &k) != 1)
+    return n;
+  if (k >= 0x04 && k <= 0x1D)
+    return [NSString stringWithFormat:@"Key %c", 'A' + (k - 0x04)];
+  if (k >= 0x1E && k <= 0x27)
+    return [NSString stringWithFormat:@"Key %c", k == 0x27 ? '0' : '1' + (k - 0x1E)];
+  if (k >= 0x3A && k <= 0x45)
+    return [NSString stringWithFormat:@"F%u", k - 0x39];
+  NSDictionary* namen = @{@0x28: @"Return", @0x29: @"Escape", @0x2A: @"Backspace", @0x2B: @"Tab", @0x2C: @"Space",
+                          @0x4F: @"Arrow →", @0x50: @"Arrow ←", @0x51: @"Arrow ↓", @0x52: @"Arrow ↑",
+                          @0x4A: @"Home", @0x4B: @"Page Up", @0x4D: @"End", @0x4E: @"Page Down", @0x4C: @"Delete",
+                          @0xE0: @"Control", @0xE1: @"Shift", @0xE2: @"Option", @0xE3: @"Command",
+                          @0xE4: @"Right Control", @0xE5: @"Right Shift", @0xE6: @"Right Option", @0xE7: @"Right Command",
+                          @0x2D: @"-", @0x2E: @"=", @0x7F: @"Mute", @0x80: @"Volume Up", @0x81: @"Volume Down"};
+  return namen[@(k)] ?: n;
 }
 // „`Pad Up` | `Left Y+`“ → „Steuerkreuz ↑ / Linker Stick ↑“
 static NSString* AusdruckAnzeige(NSString* ausdruck)
@@ -184,7 +231,7 @@ static NSString* AusdruckAnzeige(NSString* ausdruck)
     NSString* n = [t stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" `"]];
     if (!n.length)
       continue;
-    NSString* anzeige = n;
+    NSString* anzeige = DolphinBarAnzeige(n);
     for (auto& e : EINGAENGE)
       if (n.UTF8String == std::string_view(e[0]))
         anzeige = @(e[1]);
@@ -236,6 +283,18 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
       f << "Source = 1\nDevice = GCController/" << i - 1 << "/Gamepad\n"
         << (steuerung == STEUERUNG_NUNCHUK ? "Extension = Nunchuk\n" : "Options/Sideways Wiimote = True\nExtension = None\n");
       tasten(f, steuerung);
+    }
+    else if (steuerung == STEUERUNG_DOLPHINBAR)
+    {
+      // DolphinBar: nur Wiimote 1; Zeiger = aufsummierte Mausbewegung
+      if (i == 1)
+      {
+        f << "Source = 1\nDevice = GCController/0/DolphinBar\nExtension = None\n"
+          << "IR/Up = `Cursor Y+`\nIR/Down = `Cursor Y-`\nIR/Left = `Cursor X-`\nIR/Right = `Cursor X+`\n";
+        tasten(f, steuerung);
+      }
+      else
+        f << "Source = 0\n";
     }
     else
       // Echte Wiimotes über die Brücke: alle vier Plätze auf „Real“
@@ -295,7 +354,7 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
 - (instancetype)initMitSteuerung:(NSInteger)steuerung
 {
   self = [super initWithStyle:UITableViewStyleGrouped];
-  self.title = @"Tasten belegen";
+  self.title = @"Button mapping";
   _steuerung = steuerung;
   return self;
 }
@@ -316,7 +375,7 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
 {
   UITableViewCell* c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
   if (ip.section)
-    c.textLabel.text = @"Zurücksetzen";
+    c.textLabel.text = @"Reset";
   else
   {
     const Taste& t = Tasten(_steuerung)[ip.row];
@@ -336,6 +395,13 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
     return;
   }
   const Taste t = Tasten(_steuerung)[ip.row];
+#if !TARGET_OS_TV
+  if (_steuerung == STEUERUNG_DOLPHINBAR)
+  {
+    [self anlernen:t];
+    return;
+  }
+#endif
   NSString* jetzt = Belegung(_steuerung, t);
   NSMutableArray* werte = [NSMutableArray array];
   NSInteger gewaehlt = -1;
@@ -353,6 +419,65 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
   }];
   [self.navigationController pushViewController:a animated:YES];
 }
+
+#if !TARGET_OS_TV
+// DolphinBar: nächsten Tastendruck oder Mausklick als Belegung merken
+static void AnlernenBeenden()
+{
+  GCKeyboard.coalescedKeyboard.keyboardInput.keyChangedHandler = nil;
+  GCMouseInput* m = GCMouse.current.mouseInput;
+  m.leftButton.pressedChangedHandler = nil;
+  m.rightButton.pressedChangedHandler = nil;
+  m.middleButton.pressedChangedHandler = nil;
+}
+- (void)anlernen:(const Taste&)t
+{
+  NSUserDefaults* d = NSUserDefaults.standardUserDefaults;
+  NSString* schluessel = BelegungsSchluessel(_steuerung);
+  NSString* name = @(t.schluessel);
+  UITableView* tabelle = self.tableView;
+  UIAlertController* a = [UIAlertController alertControllerWithTitle:@(t.name)
+                                                             message:@"Press the button on the Wii Remote"
+                                                      preferredStyle:UIAlertControllerStyleAlert];
+  __weak UIAlertController* schwach = a;
+  void (^merken)(NSString*) = ^(NSString* ausdruck) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      AnlernenBeenden();
+      NSMutableDictionary* eigen = [[d dictionaryForKey:schluessel] mutableCopy] ?: [NSMutableDictionary dictionary];
+      eigen[name] = ausdruck;
+      [d setObject:eigen forKey:schluessel];
+      [tabelle reloadData];
+      [schwach dismissViewControllerAnimated:YES completion:nil];
+    });
+  };
+  GCKeyboard.coalescedKeyboard.keyboardInput.keyChangedHandler =
+      ^(GCKeyboardInput*, GCControllerButtonInput*, GCKeyCode k, BOOL gedrueckt) {
+        if (gedrueckt)
+          merken([NSString stringWithFormat:@"`Key 0x%02X`", unsigned(k)]);
+      };
+  GCMouseInput* m = GCMouse.current.mouseInput;
+  GCControllerButtonValueChangedHandler (^klick)(NSString*) = ^(NSString* knopf) {
+    return ^(GCControllerButtonInput*, float, BOOL gedrueckt) {
+      if (gedrueckt)
+        merken([NSString stringWithFormat:@"`Click %@`", knopf]);
+    };
+  };
+  m.leftButton.pressedChangedHandler = klick(@"Left");
+  m.rightButton.pressedChangedHandler = klick(@"Right");
+  m.middleButton.pressedChangedHandler = klick(@"Middle");
+  [a addAction:[UIAlertAction actionWithTitle:@"Clear" style:UIAlertActionStyleDestructive handler:^(UIAlertAction*) {
+    AnlernenBeenden();
+    NSMutableDictionary* eigen = [[d dictionaryForKey:schluessel] mutableCopy] ?: [NSMutableDictionary dictionary];
+    eigen[name] = @"";
+    [d setObject:eigen forKey:schluessel];
+    [tabelle reloadData];
+  }]];
+  [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction*) {
+    AnlernenBeenden();
+  }]];
+  [self presentViewController:a animated:YES completion:nil];
+}
+#endif
 @end
 
 static NSString* SpielName()
@@ -397,7 +522,7 @@ NSString* SpielPfad(void)
   self.title = SpielName();
 #if !TARGET_OS_TV
   // iPhone/iPad: keine Menü-Taste wie auf der Siri Remote
-  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Spielen"
+  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Play"
                                                                             style:UIBarButtonItemStyleDone
                                                                            target:self
                                                                            action:@selector(spielen)];
@@ -423,7 +548,7 @@ NSString* SpielPfad(void)
 
 - (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section
 {
-  return @[@"", @"Steuerung", @"Bild", @"System", @"Miis"][section];
+  return @[@"", @"Controls", @"Video", @"System", @"Miis"][section];
 }
 
 - (UITableViewCell*)tableView:(UITableView*)tableView cellForRowAtIndexPath:(NSIndexPath*)ip
@@ -433,48 +558,48 @@ NSString* SpielPfad(void)
   switch (ip.section * 10 + ip.row)
   {
   case 0:
-    titel = @"Spiel starten";
+    titel = @"Start game";
     c.textLabel.font = [UIFont systemFontOfSize:38 weight:UIFontWeightSemibold];
     break;
   case 10:
     titel = @"Controller";
-    wert = @[@"GameCube-Controller", @"Wiimote + Nunchuk", @"Wiimote quer", @"Echte Wiimote (experimentell)"][_e.steuerung];
+    wert = @[@"GameCube Controller", @"Wii Remote + Nunchuk", @"Wii Remote sideways", @"Real Wii Remote (experimental)", @"DolphinBar (USB)"][_e.steuerung];
     break;
   case 11:
     if (_e.steuerung == STEUERUNG_ECHT)
     {
-      titel = @"Wiimote-Brücke";
+      titel = @"Wii Remote bridge";
       wert = _e.bruecke;
     }
     else
     {
-      titel = @"Tasten belegen";
+      titel = @"Button mapping";
       c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     }
     break;
   case 20:
-    titel = @"Auflösung";
+    titel = @"Resolution";
     wert = @[@"Original", @"2×", @"3×"][_e.aufloesung - 1];
     break;
   case 21:
-    titel = @"Seitenverhältnis";
-    wert = @[@"Automatisch", @"16:9", @"4:3"][_e.seiten];
+    titel = @"Aspect ratio";
+    wert = @[@"Auto", @"16:9", @"4:3"][_e.seiten];
     break;
   case 22:
-    titel = @"Bildrate anzeigen";
-    wert = _e.fps ? @"An" : @"Aus";
+    titel = @"Show frame rate";
+    wert = _e.fps ? @"On" : @"Off";
     break;
   case 23:
-    titel = @"Leistung anzeigen";
-    wert = @[@"Aus", @"Kurz", @"Ausführlich"][std::clamp<NSInteger>(_e.leistung, 0, 2)];
+    titel = @"Show performance";
+    wert = @[@"Off", @"Short", @"Detailed"][std::clamp<NSInteger>(_e.leistung, 0, 2)];
     break;
   case 40:
-    titel = @"Miis bearbeiten";
+    titel = @"Edit Miis";
     c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     break;
   case 30:
-    titel = @"Vorübersetzten Code verwenden";
-    wert = _e.aot ? @"An" : @"Aus";
+    titel = @"Use precompiled code";
+    wert = _e.aot ? @"On" : @"Off";
     break;
   case 31:
     titel = @"Seed";
@@ -496,7 +621,7 @@ NSString* SpielPfad(void)
     [self dismissViewControllerAnimated:YES completion:self.fertig];
     return;
   case 10:
-    _e.steuerung = (_e.steuerung + 1) % 4;
+    _e.steuerung = (_e.steuerung + 1) % STEUERUNGEN;
     _e.Speichern();
     [tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
     return;
@@ -507,7 +632,7 @@ NSString* SpielPfad(void)
       [self.navigationController pushViewController:[[TastenController alloc] initMitSteuerung:_e.steuerung] animated:YES];
       return;
     }
-    UIAlertController* a = [UIAlertController alertControllerWithTitle:@"Wiimote-Brücke"
+    UIAlertController* a = [UIAlertController alertControllerWithTitle:@"Wii Remote bridge"
                                                                 message:nil
                                                          preferredStyle:UIAlertControllerStyleAlert];
     [a addTextFieldWithConfigurationHandler:^(UITextField* t) {
@@ -516,8 +641,8 @@ NSString* SpielPfad(void)
       t.autocapitalizationType = UITextAutocapitalizationTypeNone;
       t.autocorrectionType = UITextAutocorrectionTypeNo;
     }];
-    [a addAction:[UIAlertAction actionWithTitle:@"Abbrechen" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Speichern" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
       NSString* neu = [a.textFields.firstObject.text
           stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
       self->_e.bruecke = neu.length ? neu : BRUECKE_VORGABE;
@@ -611,7 +736,7 @@ NSString* SpielPfad(void)
   kappe.layer.cornerRadius = 12;
   [self addSubview:kappe];
   UILabel* einst = [[UILabel alloc] initWithFrame:CGRectMake(tx + 152, h / 2 + 96, 600, 56)];
-  einst.text = @"Einstellungen";
+  einst.text = @"Settings";
   einst.textColor = [UIColor colorWithWhite:1 alpha:0.75];
   einst.font = [UIFont systemFontOfSize:34 weight:UIFontWeightMedium];
   [self addSubview:einst];
@@ -634,25 +759,14 @@ NSString* SpielPfad(void)
 // ---------------------------------------------------------------------------------------------
 // Leistungsanzeige
 
-static NSString* ThermikZustand();
 static NSString* Thermik()
-{
-#if !TARGET_OS_TV
-  // Stromsparmodus drosselt die Performance-Kerne stark
-  if (NSProcessInfo.processInfo.lowPowerModeEnabled)
-    return [ThermikZustand() stringByAppendingString:@", Stromsparmodus"];
-#endif
-  return ThermikZustand();
-}
-
-static NSString* ThermikZustand()
 {
   switch (NSProcessInfo.processInfo.thermalState)
   {
   case NSProcessInfoThermalStateNominal: return @"normal";
-  case NSProcessInfoThermalStateFair: return @"erhöht";
-  case NSProcessInfoThermalStateSerious: return @"hoch (gedrosselt)";
-  case NSProcessInfoThermalStateCritical: return @"kritisch";
+  case NSProcessInfoThermalStateFair: return @"elevated";
+  case NSProcessInfoThermalStateSerious: return @"high (throttled)";
+  case NSProcessInfoThermalStateCritical: return @"critical";
   }
   return @"?";
 }
@@ -669,11 +783,11 @@ static NSString* Controllerzeilen()
     NSString* akku = @"";
     if (@available(tvOS 14.0, *))
       if (c.battery && c.battery.batteryState != GCDeviceBatteryStateUnknown)
-        akku = [NSString stringWithFormat:@"  Akku %.0f %%%@", c.battery.batteryLevel * 100,
-                                          c.battery.batteryState == GCDeviceBatteryStateCharging ? @" (lädt)" : @""];
+        akku = [NSString stringWithFormat:@"  Battery %.0f %%%@", c.battery.batteryLevel * 100,
+                                          c.battery.batteryState == GCDeviceBatteryStateCharging ? @" (charging)" : @""];
     [t appendFormat:@"\n  %d: %@%@", n, c.vendorName ?: @"Controller", akku];
   }
-  return n ? t : @"\n  keiner";
+  return n ? t : @"\n  none";
 }
 
 static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
@@ -703,7 +817,7 @@ static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
         pthread_getname_np(pt, name, sizeof(name));
       if (!name[0])
         snprintf(name, sizeof(name), "%s", liste[i] == pthread_mach_thread_np(pthread_self()) ?
-                                               "Haupt-Thread" : "ohne Namen");
+                                               "main thread" : "unnamed");
       thread_basic_info_data_t info;
       mach_msg_type_number_t cnt = THREAD_BASIC_INFO_COUNT;
       if (thread_info(liste[i], THREAD_BASIC_INFO, (thread_info_t)&info, &cnt) == KERN_SUCCESS)
@@ -745,20 +859,20 @@ static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
     if (!rechts)
     {
       // kurz: wie bisher
-      NSString* aot_zeile = st.aktiv ? [NSString stringWithFormat:@" AOT-Blöcke %llu von %llu   AOT-Einstiege %.0f %%",
+      NSString* aot_zeile = st.aktiv ? [NSString stringWithFormat:@" AOT blocks %llu of %llu   AOT entries %.0f %%",
                                                                   (unsigned long long)st.bloecke_aot,
                                                                   (unsigned long long)(st.bloecke_aot + st.bloecke_ohne),
                                                                   runs ? 100.0 * aot / runs : 0.0] :
-                                       @" AOT aus";
+                                       @" AOT off";
       links.text = [NSString
-          stringWithFormat:@" Tempo %.0f %%   95%% test: %d%%   übersprungen %.0f %%\n CPU-Thread %.0f %%   Grafik-Thread %.0f %%\n%@\n"
-                           @" Warten auf Grafikchip %.0f ms/s (%.0f×)   Vertex-Laden %.0f ms/s",
+          stringWithFormat:@" Speed %.0f %%   95%% test: %d%%   skipped %.0f %%\n CPU thread %.0f %%   Video thread %.0f %%\n%@\n"
+                           @" Waiting for GPU %.0f ms/s (%.0f×)   Vertex loading %.0f ms/s",
                            tempo, tempo95, leer, last("CPU thread"), last("Video thread"), aot_zeile,
                            msps(WiiRecompZaehler::gpu_warten_ns, l_warten),
                            prosek(WiiRecompZaehler::gpu_warten_anzahl, l_warten_n),
                            msps(WiiRecompZaehler::vertex_ns, l_vertex)];
       if (const unsigned w = g_dolphin_warnungen.load())
-        links.text = [links.text stringByAppendingFormat:@"\n Dolphin-Warnungen %u", w];
+        links.text = [links.text stringByAppendingFormat:@"\n Dolphin warnings %u", w];
     }
     else
     {
@@ -799,28 +913,28 @@ static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
       NSString* bausatz = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"WRBausatz"] ?: @"–";
 
       links.text = [NSString stringWithFormat:
-          @" SPIEL\n"
+          @" GAME\n"
           @"  %@ (%s)\n"
-          @"  Seed %@   Bausatz %@\n"
-          @"  Laufzeit %02d:%02d:%02d\n"
-          @"\n TEMPO\n"
-          @"  Tempo           %6.1f %%\n"
+          @"  Seed %@   Kit %@\n"
+          @"  Running %02d:%02d:%02d\n"
+          @"\n SPEED\n"
+          @"  Speed           %6.1f %%\n"
           @"  95%% test: %d%%\n"
-          @"  Höchsttempo     %6.1f %%   (ohne Begrenzung)\n"
-          @"  Leerlauf        %6.1f %%   (übersprungen)\n"
-          @"  Bilder/s        %6.1f\n"
+          @"  Max speed       %6.1f %%   (unlimited)\n"
+          @"  Idle            %6.1f %%   (skipped)\n"
+          @"  Frames/s        %6.1f\n"
           @"  VBlanks/s       %6.1f\n"
-          @"  längstes Bild   %6.1f ms\n"
-          @"  Ruckler >33 ms  %6.0f /s   gesamt %llu\n"
-          @"  Ruckler >50 ms  %6.0f /s   gesamt %llu\n"
-          @"\n CPU (%ld Kerne)\n"
-          @"  Prozess         %6.1f %%   (100 %% = 1 Kern)\n"
-          @"  CPU-Thread      %6.1f %%\n"
-          @"  Grafik-Thread   %6.1f %%%@\n"
-          @"\n VORÜBERSETZTER CODE\n"
+          @"  Longest frame   %6.1f ms\n"
+          @"  Stutter >33 ms  %6.0f /s   total %llu\n"
+          @"  Stutter >50 ms  %6.0f /s   total %llu\n"
+          @"\n CPU (%ld cores)\n"
+          @"  Process         %6.1f %%   (100 %% = 1 core)\n"
+          @"  CPU thread      %6.1f %%\n"
+          @"  Video thread    %6.1f %%%@\n"
+          @"\n PRECOMPILED CODE\n"
           @"  %@\n"
-          @"  Einstiege/s     %10.0f\n"
-          @"  davon AOT       %6.1f %%\n"
+          @"  Entries/s       %10.0f\n"
+          @"  of these AOT    %6.1f %%\n"
           @"  Interpreter/s   %10.0f",
           SpielName(), SConfig::GetInstance().GetGameID().c_str(), seed, bausatz,
           (int)laufzeit / 3600, (int)laufzeit / 60 % 60, (int)laufzeit % 60,
@@ -829,35 +943,35 @@ static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
           prosek(WiiRecompZaehler::ruckler_50, l_r50), (unsigned long long)WiiRecompZaehler::ruckler_50.load(),
           (long)NSProcessInfo.processInfo.activeProcessorCount, gesamt, last("CPU thread"), last("Video thread"),
           threads,
-          st.aktiv ? [NSString stringWithFormat:@"Blöcke %llu von %llu (%.1f %%)", (unsigned long long)st.bloecke_aot,
+          st.aktiv ? [NSString stringWithFormat:@"Blocks %llu of %llu (%.1f %%)", (unsigned long long)st.bloecke_aot,
                                                 (unsigned long long)(st.bloecke_aot + st.bloecke_ohne),
                                                 st.bloecke_aot + st.bloecke_ohne ?
                                                     100.0 * st.bloecke_aot / (st.bloecke_aot + st.bloecke_ohne) : 0.0] :
-                     @"aus",
+                     @"off",
           runs / sek, runs ? 100.0 * aot / runs : 0.0, (runs - aot) / sek];
 
       rechts.text = [NSString stringWithFormat:
-          @" GRAFIK (letztes Bild)\n"
-          @"  Draw-Calls      %8u\n"
-          @"  Dreiecke        %8u\n"
+          @" GRAPHICS (last frame)\n"
+          @"  Draw calls      %8u\n"
+          @"  Triangles       %8u\n"
           @"  Vertices        %8u\n"
-          @"  Primitive       %8u\n"
-          @"  Shader-Wechsel  %8u\n"
-          @"  Display-Listen  %8u\n"
-          @"  EFB lesen/schr. %5u / %u\n"
-          @"  Datenstrom      %6.1f MB/s   (Vertex %.1f, Index %.1f, Uniform %.1f)\n"
-          @"  Auflösung       %d×%d intern, %d×%d Ausgabe\n"
-          @"\n GRAFIKCHIP UND SHADER\n"
-          @"  Warten auf GPU  %6.0f ms/s   (%.0f×/s)\n"
-          @"  Vertex-Laden    %6.0f ms/s\n"
-          @"  Bild abholen    %6.0f ms/s   (Display)\n"
-          @"  Shader übersetzt %5.0f /s   %5.0f ms/s   gesamt %llu\n"
-          @"  Pipelines       %6.0f /s   %5.0f ms/s   gesamt %llu\n"
-          @"  Shader aktiv    %6u Pixel, %u Vertex\n"
-          @"  Texturen        %6u aktiv, %u hochgeladen\n"
+          @"  Primitives      %8u\n"
+          @"  Shader changes  %8u\n"
+          @"  Display lists   %8u\n"
+          @"  EFB read/write  %5u / %u\n"
+          @"  Data stream     %6.1f MB/s   (vertex %.1f, index %.1f, uniform %.1f)\n"
+          @"  Resolution      %d×%d internal, %d×%d output\n"
+          @"\n GPU AND SHADERS\n"
+          @"  Waiting for GPU %6.0f ms/s   (%.0f×/s)\n"
+          @"  Vertex loading  %6.0f ms/s\n"
+          @"  Get drawable    %6.0f ms/s   (display)\n"
+          @"  Shaders built   %5.0f /s   %5.0f ms/s   total %llu\n"
+          @"  Pipelines       %6.0f /s   %5.0f ms/s   total %llu\n"
+          @"  Shaders active  %6u pixel, %u vertex\n"
+          @"  Textures        %6u active, %u uploaded\n"
           @"\n SYSTEM\n"
-          @"  Speicher        %6.0f MB belegt, %.0f MB frei\n"
-          @"  Temperatur      %@%@\n"
+          @"  Memory          %6.0f MB used, %.0f MB free\n"
+          @"  Temperature     %@%@\n"
           @"  Display         %ld Hz\n"
           @"  Controller%@",
           f.num_draw_calls, f.num_triangles_drawn, f.num_vertices_loaded, f.num_prims, f.num_shader_changes,
@@ -872,7 +986,7 @@ static void LeistungAktualisieren(UILabel* links, UILabel* rechts, double start)
           prosek(WiiRecompZaehler::pipeline_anzahl, l_pipe_n), msps(WiiRecompZaehler::pipeline_ns, l_pipe),
           (unsigned long long)WiiRecompZaehler::pipeline_anzahl.load(), g_stats.num_pixel_shaders_alive,
           g_stats.num_vertex_shaders_alive, g_stats.num_textures_alive, g_stats.num_textures_uploaded, belegt, frei,
-          Thermik(), NSProcessInfo.processInfo.lowPowerModeEnabled ? @", Stromsparen an" : @"",
+          Thermik(), NSProcessInfo.processInfo.lowPowerModeEnabled ? @", low power mode on" : @"",
           (long)UIScreen.mainScreen.maximumFramesPerSecond, Controllerzeilen()];
     }
   }
@@ -930,6 +1044,8 @@ static void WiimotesAbgleichen()
   for (GCController* c in GCController.controllers)
     anzahl += c.extendedGamepad ? 1 : 0;
   anzahl = std::clamp(anzahl, 1, 4);  // Wiimote 1 bleibt immer verbunden
+  if (Einstellungen::Laden().steuerung == STEUERUNG_DOLPHINBAR)
+    anzahl = 1;
   const Core::CPUThreadGuard guard(system);
   if (const auto bt = WiiUtils::GetBluetoothEmuDevice())
   {
@@ -954,6 +1070,13 @@ static void WiimotesAbgleichen()
   NSTimer* _warten;
   NSTimer* _pad;
 }
+
+#if !TARGET_OS_TV
+- (BOOL)prefersPointerLocked
+{
+  return YES;
+}
+#endif
 
 - (void)loadView
 {
