@@ -182,7 +182,7 @@ func pipelinesPfad(ctx context.Context, s *seed.Seed) string {
 // Profil), wird mit dem normalen Bausatz gebaut und ein Hinweis zurückgegeben.
 func seedBausatz(ctx context.Context, id string, a *Auftrag) (*Bausatz, *seed.Seed, string, error) {
 	seed.Aktualisieren(ctx, filepath.Join(Datenordner(), "seeds")) // offline: zuletzt geladene oder mitgelieferte
-	h, s, err := seed.Waehlen(id, a.Seed)
+	h, s, err := seed.Waehlen(id, a.Seed, seed.PlattformName(a.Plattform))
 	if err != nil {
 		return nil, nil, "", err
 	}

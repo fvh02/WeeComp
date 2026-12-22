@@ -19,21 +19,52 @@ func TestSeedsImRepo(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	mk := Auswahl("RMCP01")
+	mk := Auswahl("RMCP01", "tvos")
 	if len(mk) < 2 || mk[0].Kanal != Offiziell || !mk[0].Getestet {
 		t.Fatalf("RMCP01: %+v", mk)
 	}
-	if h, _, err := Waehlen("RMCP01", ""); err != nil || h != mk[0].Hash {
+	if h, _, err := Waehlen("RMCP01", "", "tvos"); err != nil || h != mk[0].Hash {
 		t.Errorf("default: %s %v", h, err)
 	}
-	if h, _, err := Waehlen("XXXX01", ""); err != nil || h != Auswahl("XXXX01")[0].Hash {
+	if h, _, err := Waehlen("XXXX01", "", "tvos"); err != nil || h != Auswahl("XXXX01", "tvos")[0].Hash {
 		t.Errorf("fallback: %s %v", h, err)
 	}
-	if _, _, err := Waehlen("XXXX01", mk[0].Hash); err == nil {
+	if _, _, err := Waehlen("XXXX01", mk[0].Hash, "tvos"); err == nil {
 		t.Error("Mario Kart seed accepted for another game")
 	}
-	if _, _, err := Waehlen("RMCP01", "000000000000"); err == nil {
+	if _, _, err := Waehlen("RMCP01", "000000000000", "tvos"); err == nil {
 		t.Error("unknown seed accepted")
+	}
+}
+
+// Plattform: iPad-Seeds nur für iOS-Bauten, dort vor den allgemeinen; Apple-TV-Bauten sehen sie nicht
+func TestPlattform(t *testing.T) {
+	d := t.TempDir()
+	schreib := func(roh string) string {
+		h, _ := Hash([]byte(roh))
+		os.WriteFile(d+"/"+h+".json", []byte(roh), 0o644)
+		return h
+	}
+	alle := schreib(`{"name":"alle","getestet":true,"bausatz":{"art":"lto"}}`)
+	ios := schreib(`{"name":"ipad","getestet":true,"spiele":["RMCP01"],"plattform":"ios","bausatz":{"art":"lto"}}`)
+	tv := schreib(`{"name":"tv","getestet":true,"spiele":["RMCP01"],"plattform":"tvos","bausatz":{"art":"lto"}}`)
+	os.WriteFile(d+"/index.json", []byte(`{"official":["`+alle+`","`+ios+`","`+tv+`"],"experimental":[]}`), 0o644)
+	Dateien, Cache = os.DirFS(d), ""
+	defer func() { Dateien = nil }()
+	if h, _, _ := Waehlen("RMCP01", "", "ios"); h != ios {
+		t.Errorf("ios default %s, want %s", h, ios)
+	}
+	if h, _, _ := Waehlen("RMCP01", "", "tvos"); h != tv {
+		t.Errorf("tvos default %s, want %s", h, tv)
+	}
+	if _, _, err := Waehlen("RMCP01", ios, "tvos"); err == nil {
+		t.Error("iPad seed accepted for Apple TV")
+	}
+	if h, _, _ := Waehlen("XXXX01", "", "ios"); h != alle {
+		t.Errorf("other game on iPad: %s", h)
+	}
+	if len(Auswahl("RMCP01", "")) != 3 || !Verfuegbar("RMCP01", "ios", alle) || Verfuegbar("RMCP01", "ios", tv) {
+		t.Error("list for all devices / Verfuegbar")
 	}
 }
 

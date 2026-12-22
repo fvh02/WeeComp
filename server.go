@@ -489,7 +489,7 @@ func spielHinzufuegen(pfad string) error {
 	einst.Spiele = append(einst.Spiele, Spiel{Pfad: pfad, ID: info.ID, Name: bau.NameAusDatei(pfad, info.Name), Groesse: info.Groesse})
 	if _, ok := einst.Steuerung[info.ID]; !ok {
 		einst.Steuerung[info.ID] = "gc"
-		if _, sd, err := seed.Waehlen(info.ID, ""); err == nil && sd.Steuerung != "" {
+		if _, sd, err := seed.Waehlen(info.ID, "", ""); err == nil && sd.Steuerung != "" {
 			einst.Steuerung[info.ID] = sd.Steuerung
 		}
 	}
@@ -514,6 +514,10 @@ func bauenStarten(pfad, steuerung, plattform string) error {
 	for _, s := range e.Spiele {
 		if s.Pfad == pfad {
 			wunsch = e.Seeds[s.ID]
+			// gewählter Seed gehört zum anderen Gerät: Vorgabe dieses Geräts
+			if wunsch != "" && !seed.Verfuegbar(s.ID, seed.PlattformName(plattform), wunsch) {
+				wunsch = ""
+			}
 		}
 	}
 	sdk, profil := e.SDK, e.Profil
@@ -582,7 +586,7 @@ func zeigen(pfad string) {
 func seedAuswahl(spiele []Spiel) map[string][]seed.Eintrag {
 	out := map[string][]seed.Eintrag{}
 	for _, sp := range spiele {
-		out[sp.ID] = seed.Auswahl(sp.ID)
+		out[sp.ID] = seed.Auswahl(sp.ID, "") // die Oberfläche filtert nach Gerät
 	}
 	return out
 }

@@ -42,5 +42,9 @@
       </dict></array>
     </dict>
   </dict>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.games</string>
+  <key>GCSupportsGameMode</key>
+  <true/>
 </dict>
 </plist>

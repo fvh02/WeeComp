@@ -98,8 +98,9 @@ function detail() {
     seg.append(el("button", {"aria-pressed": st === k ? "true" : "false", disabled: laeuft, text: t,
       onclick: async () => { await api("einstellung", {steuerung: {[s.id]: k}}); zustand.einstellungen.steuerung[s.id] = k; detail(); }}));
   }
-  const seedListe = zustand.seeds?.[s.id] || [];
-  const gewaehlt = zustand.einstellungen.seeds?.[s.id] || seedListe[0]?.hash || "";
+  const seedListe = (zustand.seeds?.[s.id] || []).filter(e => !e.plattform || e.plattform === (g === "ipad" ? "ios" : "tvos"));
+  const gemerkt = zustand.einstellungen.seeds?.[s.id];
+  const gewaehlt = seedListe.some(e => e.hash === gemerkt) ? gemerkt : seedListe[0]?.hash || "";
   const seedFeld = el("select", {class: "seed", id: "seed", disabled: laeuft || !seedListe.length});
   for (const [kanal, titel] of [["official", "Official"], ["experimental", "Experimental"]]) {
     const gruppe = el("optgroup", {label: titel});

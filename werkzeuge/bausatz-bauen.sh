@@ -2,6 +2,7 @@
 # Baut den Bausatz (vorgebautes Dolphin für tvOS ohne LTO + Header + Befehle) nach bausatz/.
 # Aufruf: werkzeuge/bausatz-bauen.sh <AppleTVOS.sdk> [pgo.profdata]
 # LTO=1: eigener Bausatz mit ThinLTO + Profil (nur für Builds mit genau diesem Clang) nach bausatz-lto/
+# MCPU=apple-a14: für neuere Chips übersetzen (läuft dann nicht mehr auf älteren Geräten)
 # PLATTFORM=ios: Bausatz für iPhone und iPad (iPhoneOS-SDK statt AppleTVOS-SDK) nach bausatz-ios/
 # Läuft im Container (docker/Dockerfile.bausatz); vorher werkzeuge/dolphin-holen.sh.
 set -e
@@ -16,7 +17,7 @@ case $PLATTFORM in
 esac
 docker image inspect $BILD >/dev/null 2>&1 || docker build -q -t $BILD -f docker/Dockerfile.bausatz docker >/dev/null
 docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/arbeit" -v "$SDK:/sdk/$SDKNAME:ro" ${PGO:+-v "$PGO:/pgo.profdata:ro"} \
-  -e PGO=${PGO:+/pgo.profdata} -e LTO="${LTO:-}" -e PLATTFORM=$PLATTFORM -e SDKNAME=$SDKNAME -w /arbeit $BILD sh -c '
+  -e PGO=${PGO:+/pgo.profdata} -e LTO="${LTO:-}" -e MCPU="${MCPU:-}" -e PLATTFORM=$PLATTFORM -e SDKNAME=$SDKNAME -w /arbeit $BILD sh -c '
 set -e
 case $PLATTFORM in ios) N=ios-bausatz; Z=arm64-apple-ios17.0 ;; *) N=tvos-bausatz; Z=arm64-apple-tvos17.0 ;; esac
 B=build/$N${LTO:+-lto}
@@ -28,7 +29,7 @@ if [ ! -f $B/build.ninja ]; then
     -DUSE_BUNDLED_MOLTENVK=OFF -DUSE_RETRO_ACHIEVEMENTS=OFF -DENABLE_CUBEB=OFF \
     -DWIIRECOMP_GEN_DIR=/arbeit/werkzeuge/gen-stub >/dev/null
   # PGO/LTO erst nach den Compiler-Prüfungen setzen
-  P="--target=$Z"
+  P="--target=$Z${MCPU:+ -mcpu=$MCPU}"
   [ -n "$PGO" ] && P="$P -fprofile-use=$PGO -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-profile-instr-missing"
   [ -n "$LTO" ] && P="$P -flto=thin"
   cmake $B -DCMAKE_C_FLAGS="$P" -DCMAKE_CXX_FLAGS="$P" -DCMAKE_OBJC_FLAGS="$P" -DCMAKE_OBJCXX_FLAGS="$P" >/dev/null

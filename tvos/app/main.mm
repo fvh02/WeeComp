@@ -634,7 +634,18 @@ NSString* SpielPfad(void)
 // ---------------------------------------------------------------------------------------------
 // Leistungsanzeige
 
+static NSString* ThermikZustand();
 static NSString* Thermik()
+{
+#if !TARGET_OS_TV
+  // Stromsparmodus drosselt die Performance-Kerne stark
+  if (NSProcessInfo.processInfo.lowPowerModeEnabled)
+    return [ThermikZustand() stringByAppendingString:@", Stromsparmodus"];
+#endif
+  return ThermikZustand();
+}
+
+static NSString* ThermikZustand()
 {
   switch (NSProcessInfo.processInfo.thermalState)
   {

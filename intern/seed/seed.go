@@ -44,6 +44,8 @@ type Seed struct {
 	Name     string   `json:"name"`
 	Getestet bool     `json:"getestet"`
 	Spiele   []string `json:"spiele,omitempty"` // leer: alle Spiele
+	// Plattform: "ios" (iPhone und iPad) oder "tvos" (Apple TV); leer: beide
+	Plattform string `json:"plattform,omitempty"`
 	Bausatz  Bausatz  `json:"bausatz"`
 	ClangMin int      `json:"clang_min,omitempty"`
 	Profil   *Profil  `json:"profil,omitempty"`
@@ -86,6 +88,8 @@ type Eintrag struct {
 	Name     string `json:"name"`
 	Kanal    string `json:"kanal"`
 	Getestet bool   `json:"getestet"`
+	// Plattform: leer = für alle Geräte
+	Plattform string `json:"plattform,omitempty"`
 }
 
 // Hash: SHA-256 über das JSON ohne „ergebnis“, Schlüssel sortiert, ohne Leerraum; die ersten 12 Hex-Zeichen
@@ -141,7 +145,10 @@ func indexLesen() Index {
 	return i
 }
 
-func passt(s *Seed, id string) bool {
+func passt(s *Seed, id, plattform string) bool {
+	if plattform != "" && s.Plattform != "" && s.Plattform != plattform {
+		return false
+	}
 	if len(s.Spiele) == 0 {
 		return true
 	}
@@ -153,31 +160,54 @@ func passt(s *Seed, id string) bool {
 	return false
 }
 
-// Auswahl: alle Seeds für eine Spiel-ID, offizielle zuerst, spielspezifische vor allgemeinen
-func Auswahl(id string) []Eintrag {
+// PlattformName: Plattform eines Bauauftrags für die Seed-Auswahl ("" = Apple TV)
+func PlattformName(p string) string {
+	if p == "" {
+		return "tvos"
+	}
+	return p
+}
+
+// Auswahl: alle Seeds für eine Spiel-ID und Plattform ("" = alle Plattformen), offizielle zuerst; innerhalb
+// eines Kanals plattformspezifische vor spielspezifischen vor allgemeinen
+func Auswahl(id, plattform string) []Eintrag {
 	var out []Eintrag
 	for _, kanal := range []string{Offiziell, Experimentell} {
-		var spez, allg []Eintrag
+		var liste []Eintrag
+		rang := map[string]int{}
 		for _, h := range indexLesen()[kanal] {
 			s, err := lesen(h)
-			if err != nil || !passt(s, id) {
+			if err != nil || !passt(s, id, plattform) {
 				continue
 			}
-			e := Eintrag{h, s.Name, kanal, s.Getestet}
-			if len(s.Spiele) > 0 {
-				spez = append(spez, e)
-			} else {
-				allg = append(allg, e)
+			liste = append(liste, Eintrag{h, s.Name, kanal, s.Getestet, s.Plattform})
+			r := 2
+			if s.Plattform != "" {
+				r = 0
+			} else if len(s.Spiele) > 0 {
+				r = 1
 			}
+			rang[h] = r
 		}
-		out = append(append(out, spez...), allg...)
+		sort.SliceStable(liste, func(i, j int) bool { return rang[liste[i].Hash] < rang[liste[j].Hash] })
+		out = append(out, liste...)
 	}
 	return out
 }
 
-// Waehlen: gewünschter Seed (muss im Index stehen und zum Spiel passen), sonst der erste aus Auswahl
-func Waehlen(id, wunsch string) (string, *Seed, error) {
-	liste := Auswahl(id)
+// Verfuegbar: steht der Seed für Spiel und Plattform zur Auswahl?
+func Verfuegbar(id, plattform, hash string) bool {
+	for _, e := range Auswahl(id, plattform) {
+		if e.Hash == hash {
+			return true
+		}
+	}
+	return false
+}
+
+// Waehlen: gewünschter Seed (muss im Index stehen und zu Spiel und Plattform passen), sonst der erste aus Auswahl
+func Waehlen(id, wunsch, plattform string) (string, *Seed, error) {
+	liste := Auswahl(id, plattform)
 	if len(liste) == 0 {
 		return "", nil, errors.New("no seed for this game")
 	}
@@ -190,7 +220,7 @@ func Waehlen(id, wunsch string) (string, *Seed, error) {
 			}
 		}
 		if h == "" {
-			return "", nil, fmt.Errorf("seed %s is not available for %s", wunsch, id)
+			return "", nil, fmt.Errorf("seed %s is not available for %s on %s", wunsch, id, plattform)
 		}
 	}
 	s, err := lesen(h)

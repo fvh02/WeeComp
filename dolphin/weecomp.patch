@@ -925,6 +925,68 @@ index d57e5f2..df55c32 100644
  
    // Calling UpdateDBATMappings removes all fastmem page table mappings, so we have to recreate
    // them. We need to go through them anyway because there may have been a change in which DBATs
+diff --git a/Source/Core/Core/PowerPC/PowerPC.cpp b/Source/Core/Core/PowerPC/PowerPC.cpp
+index f6d0935..3fc1826 100644
+--- a/Source/Core/Core/PowerPC/PowerPC.cpp
++++ b/Source/Core/Core/PowerPC/PowerPC.cpp
+@@ -32,26 +32,6 @@
+ 
+ namespace PowerPC
+ {
+-double PairedSingle::PS0AsDouble() const
+-{
+-  return std::bit_cast<double>(ps0);
+-}
+-
+-double PairedSingle::PS1AsDouble() const
+-{
+-  return std::bit_cast<double>(ps1);
+-}
+-
+-void PairedSingle::SetPS0(double value)
+-{
+-  ps0 = std::bit_cast<u64>(value);
+-}
+-
+-void PairedSingle::SetPS1(double value)
+-{
+-  ps1 = std::bit_cast<u64>(value);
+-}
+-
+ static void InvalidateCacheThreadSafe(Core::System& system, u64 userdata, s64 cyclesLate)
+ {
+   system.GetPPCState().iCache.Invalidate(system.GetMemory(), system.GetJitInterface(),
+diff --git a/Source/Core/Core/PowerPC/PowerPC.h b/Source/Core/Core/PowerPC/PowerPC.h
+index 8d84ed1..ac5f076 100644
+--- a/Source/Core/Core/PowerPC/PowerPC.h
++++ b/Source/Core/Core/PowerPC/PowerPC.h
+@@ -4,6 +4,7 @@
+ #pragma once
+ 
+ #include <array>
++#include <bit>
+ #include <cstddef>
+ #include <span>
+ #include <tuple>
+@@ -76,14 +77,14 @@ struct PairedSingle
+   u32 PS0AsU32() const { return static_cast<u32>(ps0); }
+   u32 PS1AsU32() const { return static_cast<u32>(ps1); }
+ 
+-  double PS0AsDouble() const;
+-  double PS1AsDouble() const;
++  double PS0AsDouble() const { return std::bit_cast<double>(ps0); }
++  double PS1AsDouble() const { return std::bit_cast<double>(ps1); }
+ 
+   void SetPS0(u64 value) { ps0 = value; }
+-  void SetPS0(double value);
++  void SetPS0(double value) { ps0 = std::bit_cast<u64>(value); }
+ 
+   void SetPS1(u64 value) { ps1 = value; }
+-  void SetPS1(double value);
++  void SetPS1(double value) { ps1 = std::bit_cast<u64>(value); }
+ 
+   void SetBoth(u64 lhs, u64 rhs)
+   {
 diff --git a/Source/Core/DolphinNoGUI/CMakeLists.txt b/Source/Core/DolphinNoGUI/CMakeLists.txt
 index 51c3fff..baa91f3 100644
 --- a/Source/Core/DolphinNoGUI/CMakeLists.txt
