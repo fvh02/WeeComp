@@ -1,0 +1,3 @@
+# Mayflash DolphinBar (Modus 4): Wiimote-Schnittstellen für alle Benutzer les- und schreibbar
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="0306", MODE="0666"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="0330", MODE="0666"

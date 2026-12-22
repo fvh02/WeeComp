@@ -115,6 +115,14 @@ Untested. Needs a Raspberry Pi or other Linux device with Bluetooth near the TV.
 
 Pointing needs a powered sensor bar.
 
+### With a Mayflash DolphinBar
+
+No Raspberry Pi needed: the DolphinBar pairs the Wii Remotes and is the sensor bar, a Windows or Linux PC on the same network passes them on to the Apple TV, iPhone or iPad. Untested with real hardware.
+
+1. DolphinBar in mode 4, plugged into the PC, sensor bar at the screen; pair the Wii Remotes (sync button on the DolphinBar, then 1 and 2)
+2. Run `dolphinbar-bridge.exe` (Windows, allow it on private networks) or `dolphinbar-bridge` (Linux, once: `sudo cp 99-dolphinbar.rules /etc/udev/rules.d/ && sudo udevadm trigger`)
+3. In the app: Controls **Real Wii Remote**, Wiimote-Brücke = the address the bridge prints
+
 ## Build
 
 Linux with Docker and Git.
