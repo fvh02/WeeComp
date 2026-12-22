@@ -8,7 +8,7 @@
 
 | Seed | Status | Average speed |
 |---|---|---|
-| [`e62b640bba5b`](../seeds/e62b640bba5b.json) (iPad 1, stable) | 🟢 Working | 99 % |
+| [`e62b640bba5b`](../seeds/e62b640bba5b.json) (iPad a16, stable) | 🟢 Working | 99 % |
 
 ## Apple TV
 
