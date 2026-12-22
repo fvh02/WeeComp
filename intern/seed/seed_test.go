@@ -89,3 +89,15 @@ func TestSpeichern(t *testing.T) {
 	}
 	t.Log(h)
 }
+
+// iPad-Stable für Mario Kart: auf iOS die Vorgabe, auf dem Apple TV nicht wählbar
+func TestIPadStable(t *testing.T) {
+	Dateien, Cache = os.DirFS("../../seeds"), ""
+	defer func() { Dateien = nil }()
+	if h, s, err := Waehlen("RMCP01", "", "ios"); err != nil || s.Plattform != "ios" || !s.Getestet {
+		t.Fatalf("ios default %s %v", h, err)
+	}
+	if h, s, _ := Waehlen("RMCP01", "", "tvos"); s == nil || s.Plattform == "ios" {
+		t.Fatalf("tvos default %s", h)
+	}
+}

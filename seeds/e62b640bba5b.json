@@ -1,0 +1,72 @@
+{
+ "name": "Mario Kart Wii – iPad 1 (stable): PGO profile and pipeline list from all 32 courses, cpu-alpha, kit for A14 and newer",
+ "getestet": true,
+ "spiele": [
+  "RMCP01"
+ ],
+ "bausatz": {
+  "art": "lto",
+  "id": "ios-lto-c14bda0b046f"
+ },
+ "clang_min": 23,
+ "profil": {
+  "datei": "rmcp-16d4c5840451.profdata",
+  "sha256": "16d4c584045128e398176db57a9b06b13710cbbb7a104288d108517a712bef10",
+  "aufnahme": {
+   "build": "WeeComp Dolphin (Linux x86-64, -fprofile-generate) with the translated Mario Kart code of this build path",
+   "cpu": "CachedInterpreter + AOT, dual core, switches of this seed on",
+   "szenen": [
+    "VS race (100cc) on each of the 32 courses: load a state at the cup select, pick the course, random driver for 60 s at normal speed",
+    "switches WIIRECOMP_NATIV, KETTE_ENDE, NEBEN; game code from weecomp-gen --opt"
+   ],
+   "zusammenfuehren": "llvm-profdata merge",
+   "hinweis": "race only; the old profile was recorded with different code and barely matched"
+  }
+ },
+ "steuerung": "gc",
+ "analyse": {
+  "rel_ladeadressen": "intern/analyse/module.go (RMCP01: StaticR.rel)"
+ },
+ "app": {
+  "cpu": "CachedInterpreter + AOT",
+  "dual_core": true,
+  "grafik": "Metal",
+  "fastmem": false,
+  "shader": "load cached shaders before starting, no asynchronous ubershaders",
+  "threads": "QoS user-interactive for CPU and video threads, helper threads utility (efficiency cores)",
+  "aufloesung": "1x",
+  "controller": "controller n = player n",
+  "leistungsanzeige": "off / short / detailed",
+  "thp_videos": "still: first bright frame of each video, then no more decoding",
+  "matrix": "PSMTXCopy/Concat/MultVec on a fast path (same arithmetic)",
+  "verkettung": "chain after blocks ending without a branch (mtmsr etc.)",
+  "pipelines": "shipped pipeline list compiled before the game starts",
+  "hintergrund": "background stripes (layout pane line0) not animated, nw4r::lyt::Pane::Animate at 80079290"
+ },
+ "ergebnis": {
+  "ipad": "same build path as the private build e05270607b20 (kit ios-lto-648edc95d69d), which runs on an iPad with A16; kit rebuilt from the published source",
+  "geraete": "iPhone and iPad with A14 or newer (kit compiled with -mcpu=apple-a14)"
+ },
+ "umgebung": {
+  "WIIRECOMP_NATIV": "1",
+  "WIIRECOMP_KETTE_ENDE": "1",
+  "WIIRECOMP_NEBEN": "1",
+  "WIIRECOMP_THP": "stand",
+  "WIIRECOMP_STILLSTAND": "80079290:line0"
+ },
+ "pipelines": {
+  "datei": "rmcp-pipelines-929d51d3ae0d.uidcache",
+  "sha256": "929d51d3ae0d632fc4cef9916b881a28d1e5978ee8b267e2324600b05d3bd316",
+  "aufnahme": {
+   "build": "Dolphin (Linux x86-64) with the translated Mario Kart code",
+   "szenen": [
+    "menus to the VS cup select",
+    "60 s of racing on each of the 32 courses"
+   ]
+  }
+ },
+ "generator": [
+  "fpr"
+ ],
+ "plattform": "ios"
+}

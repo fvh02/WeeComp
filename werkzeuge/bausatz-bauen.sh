@@ -31,6 +31,9 @@ if [ ! -f $B/build.ninja ]; then
   # PGO/LTO erst nach den Compiler-Prüfungen setzen
   P="--target=$Z${MCPU:+ -mcpu=$MCPU}"
   [ -n "$PGO" ] && P="$P -fprofile-use=$PGO -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-profile-instr-missing"
+  # Im Profil nicht vorkommender Code wird nicht auf Größe optimiert (kein PGSO) und an kalten Aufrufstellen
+  # normal eingebettet: Spielteile, die bei der Aufnahme nicht dran waren, laufen so wie ohne Profil
+  [ -n "$PGO" ] && P="$P -mllvm -pgso=false -mllvm -inline-cold-callsite-threshold=225"
   [ -n "$LTO" ] && P="$P -flto=thin"
   cmake $B -DCMAKE_C_FLAGS="$P" -DCMAKE_CXX_FLAGS="$P" -DCMAKE_OBJC_FLAGS="$P" -DCMAKE_OBJCXX_FLAGS="$P" >/dev/null
 fi

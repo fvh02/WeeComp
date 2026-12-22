@@ -10,7 +10,14 @@ Version `n` = stable, `n.x` = experimental based on stable `n`. Newest first.
 | | Version | Seed |
 |---|---|---|
 | Stable | 2 | [`92f003bc349b`](seeds/92f003bc349b.json) |
+| Stable (iPhone and iPad) | iPad 1 | [`e62b640bba5b`](seeds/e62b640bba5b.json) |
 | Newest experimental | 3.0 | [`9fa098d2c780`](seeds/9fa098d2c780.json) |
+
+### iPhone and iPad
+
+| Version | Seed | Date | iPad | Changes |
+|---|---|---|---|---|
+| **iPad 1** (current) | [`e62b640bba5b`](seeds/e62b640bba5b.json) | 2026-12-22 | tested (A16) | PGO profile and pipeline list recorded on all 32 courses, cpu-alpha (generator option `fpr`), kit for A14 and newer (`-mcpu=apple-a14`), app registers as a game (Game Mode) |
 
 ### Stable
 
