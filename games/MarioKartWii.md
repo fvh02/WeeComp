@@ -4,12 +4,19 @@
 
 🟢 Working > 🟡 Working with bugs > 🔵 Work in Progress > 🟣 Untested > 🔴 Not Working
 
+## iPad
+
+| Seed | Status | Average speed |
+|---|---|---|
+| [`e62b640bba5b`](../seeds/e62b640bba5b.json) (iPad 1, stable) | 🟢 Working | 99 % |
+
+## Apple TV
+
 | Feature | Status |
 |---|---|
 | Building IPAs | 🟢 Working |
 | Pushing IPAs to AppleTV | 🟢 Working |
 | Starting IPAs | 🟢 Working |
-| iPad (A16) | 🟡 Starts and races; speed with seed [`e62b640bba5b`](../seeds/e62b640bba5b.json) not measured yet |
 | Wrist strap screen | 🟢 Working |
 | Press A screen | 🟢 Working |
 | Creating a licence | 🟡 Working with bugs (slowed down) |
