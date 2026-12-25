@@ -1436,6 +1436,32 @@ index 659dcf6..ec7c604 100644
    VertexLoader.h
    VertexLoaderBase.cpp
    VertexLoaderBase.h
+diff --git a/Source/Core/VideoCommon/Fifo.cpp b/Source/Core/VideoCommon/Fifo.cpp
+index d396d31..bec3ab4 100644
+--- a/Source/Core/VideoCommon/Fifo.cpp
++++ b/Source/Core/VideoCommon/Fifo.cpp
+@@ -321,9 +321,11 @@ void FifoManager::RunGpuLoop()
+           command_processor.SetCPStatusFromGPU();
+ 
+           // check if we are able to run this buffer
++          // WiiRecomp: acquire, damit die FIFO-Daten, die der CPU-Thread vor dem Erhöhen des Abstands
++          // geschrieben hat, sichtbar sind (ARM ordnet Ladezugriffe sonst um: veraltete Befehle im Grafik-Thread)
+           while (!command_processor.IsInterruptWaiting() &&
+                  fifo.bFF_GPReadEnable.load(std::memory_order_relaxed) &&
+-                 fifo.CPReadWriteDistance.load(std::memory_order_relaxed) &&
++                 fifo.CPReadWriteDistance.load(std::memory_order_acquire) &&
+                  !AtBreakpoint(m_system))
+           {
+             if (m_config_sync_gpu && m_sync_ticks.load() < m_config_sync_gpu_min_distance)
+@@ -446,7 +448,7 @@ int FifoManager::RunGpuOnCpu(int ticks)
+   bool reset_simd_state = false;
+   int available_ticks = int(ticks * m_config_sync_gpu_overclock) + m_sync_ticks.load();
+   while (fifo.bFF_GPReadEnable.load(std::memory_order_relaxed) &&
+-         fifo.CPReadWriteDistance.load(std::memory_order_relaxed) && !AtBreakpoint(m_system) &&
++         fifo.CPReadWriteDistance.load(std::memory_order_acquire) && !AtBreakpoint(m_system) &&
+          available_ticks >= 0)
+   {
+     if (m_use_deterministic_gpu_thread)
 diff --git a/Source/Core/VideoCommon/PerformanceMetrics.cpp b/Source/Core/VideoCommon/PerformanceMetrics.cpp
 index 7ea96bd..9dc82ff 100644
 --- a/Source/Core/VideoCommon/PerformanceMetrics.cpp
@@ -1483,7 +1509,7 @@ index d1a1607..41e9670 100644
    void SwapDL();
    void AddScissorRect();
 diff --git a/Source/Core/VideoCommon/VertexLoader.cpp b/Source/Core/VideoCommon/VertexLoader.cpp
-index 402a5ef..c6578eb 100644
+index 402a5ef..8794d46 100644
 --- a/Source/Core/VideoCommon/VertexLoader.cpp
 +++ b/Source/Core/VideoCommon/VertexLoader.cpp
 @@ -18,51 +18,7 @@
@@ -1539,6 +1565,39 @@ index 402a5ef..c6578eb 100644
  
  VertexLoader::VertexLoader(const TVtxDesc& vtx_desc, const VAT& vtx_attr)
      : VertexLoaderBase(vtx_desc, vtx_attr)
+@@ -250,6 +206,11 @@ void VertexLoader::CompileVertexTranslator()
+ 
+ void VertexLoader::WriteCall(TPipelineFunction func)
+ {
++  if (func == nullptr)
++  {
++    m_ungueltig = true;
++    return;
++  }
+   m_PipelineStages.push_back(func);
+ }
+ 
+@@ -260,6 +221,8 @@ int VertexLoader::RunVertices(const u8* src, u8* dst, int count)
+ 
+   m_numLoadedVertices += count;
+   m_skippedVertices = 0;
++  if (m_ungueltig) [[unlikely]]
++    return 0;
+ 
+   for (m_remaining = count - 1; m_remaining >= 0; m_remaining--)
+   {
+diff --git a/Source/Core/VideoCommon/VertexLoader.h b/Source/Core/VideoCommon/VertexLoader.h
+index 478b186..4740668 100644
+--- a/Source/Core/VideoCommon/VertexLoader.h
++++ b/Source/Core/VideoCommon/VertexLoader.h
+@@ -44,6 +44,7 @@ private:
+   // merged into texture coordinates + 1 skip gives a maximum of 30
+   // (Tested by VertexLoaderTest.LargeFloatVertexSpeed)
+   Common::SmallVector<TPipelineFunction, 30> m_PipelineStages;
++  bool m_ungueltig = false;  // WiiRecomp: Format ohne Lesefunktion (kaputte Befehle) – nichts zeichnen
+ 
+   void CompileVertexTranslator();
+ 
 diff --git a/Source/Core/VideoCommon/VertexLoaderAOT.cpp b/Source/Core/VideoCommon/VertexLoaderAOT.cpp
 new file mode 100644
 index 0000000..dae83a7
