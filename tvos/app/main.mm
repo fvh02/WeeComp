@@ -2,6 +2,9 @@
 #import <QuartzCore/QuartzCore.h>
 #import <GameController/GameController.h>
 #import <UIKit/UIKit.h>
+#if !TARGET_OS_TV
+#import <CoreMotion/CoreMotion.h>
+#endif
 #include <mach/mach.h>
 #include <pthread.h>
 #include <map>
@@ -83,6 +86,7 @@ struct Einstellungen
   NSInteger leistung;  // 0 aus, 1 kurz, 2 ausführlich
   NSString* bruecke;  // Rechnername der Wiimote-Brücke
   NSInteger eingabe;  // 0 Controller, 1 Touch (nur iPhone/iPad, für die GameCube-Steuerung)
+  NSInteger lenkung;  // Touch: 0 Stick, 1 Neigen (Gyro)
 
   static Einstellungen Laden()
   {
@@ -95,10 +99,11 @@ struct Einstellungen
                                                                                                            STEUERUNG_GC;
     [d registerDefaults:@{@"steuerung": @(vorgabe), @"aufloesung": @1, @"seiten": @0, @"fps": @NO, @"aot": @YES, @"leistung": @NO,
                           @"bruecke": BRUECKE_VORGABE,
-                          @"eingabe": @(TARGET_OS_TV ? 0 : UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone)}];
+                          @"eingabe": @(TARGET_OS_TV ? 0 : UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone),
+                          @"lenkung": @1}];
     return {[d integerForKey:@"steuerung"], [d integerForKey:@"aufloesung"], [d integerForKey:@"seiten"],
             (bool)[d boolForKey:@"fps"], (bool)[d boolForKey:@"aot"], [d integerForKey:@"leistung"],
-            [d stringForKey:@"bruecke"], [d integerForKey:@"eingabe"]};
+            [d stringForKey:@"bruecke"], [d integerForKey:@"eingabe"], [d integerForKey:@"lenkung"]};
   }
   void Speichern() const
   {
@@ -111,6 +116,7 @@ struct Einstellungen
     [d setInteger:leistung forKey:@"leistung"];
     [d setObject:bruecke forKey:@"bruecke"];
     [d setInteger:eingabe forKey:@"eingabe"];
+    [d setInteger:lenkung forKey:@"lenkung"];
   }
 };
 
@@ -595,7 +601,7 @@ NSString* SpielPfad(void)
 
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
 {
-  return (NSInteger[]){1, TARGET_OS_TV ? 2 : 3, 4, 2, 1}[section];
+  return (NSInteger[]){1, TARGET_OS_TV ? 2 : 4, 4, 2, 1}[section];
 }
 
 - (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section
@@ -633,6 +639,10 @@ NSString* SpielPfad(void)
     titel = @"Input";
     wert = _e.eingabe ? @"Touch" : @"Controller";
     c.imageView.image = TastenBild(_e.eingabe ? @"tap" : @"ps", 30);
+    break;
+  case 13:
+    titel = @"Steering";
+    wert = _e.lenkung ? @"Tilt" : @"Stick";
     break;
   case 20:
     titel = @"Resolution";
@@ -713,6 +723,7 @@ NSString* SpielPfad(void)
     [self.navigationController pushViewController:MiiListeErstellen() animated:YES];
     return;
   case 12: _e.eingabe = !_e.eingabe; break;
+  case 13: _e.lenkung = !_e.lenkung; break;
   case 20: _e.aufloesung = _e.aufloesung % 3 + 1; break;
   case 21: _e.seiten = (_e.seiten + 1) % 3; break;
   case 22: _e.fps = !_e.fps; break;
@@ -1131,6 +1142,7 @@ using ciface::GCController::TouchTaste;
   CGPoint _mitte;
   NSMapTable<UITouch*, UIView*>* _belegt;
   UIImpactFeedbackGenerator* _haptik;
+  CMMotionManager* _bewegung;  // gesetzt = Lenken durch Neigen statt Stick
 }
 static constexpr CGFloat RUHE = 0.4, GEDRUECKT = 0.85, STICK_RADIUS = 60;
 
@@ -1159,10 +1171,12 @@ static constexpr CGFloat RUHE = 0.4, GEDRUECKT = 0.85, STICK_RADIUS = 60;
   return v;
 }
 
-- (instancetype)initWithFrame:(CGRect)frame
+- (instancetype)initWithFrame:(CGRect)frame neigen:(bool)neigen
 {
   self = [super initWithFrame:frame];
   self.multipleTouchEnabled = YES;
+  if (neigen)
+    [self neigenStarten];
   _tasten = [NSMutableArray array];
   _belegt = [NSMapTable strongToWeakObjectsMapTable];
   _haptik = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
@@ -1174,9 +1188,14 @@ static constexpr CGFloat RUHE = 0.4, GEDRUECKT = 0.85, STICK_RADIUS = 60;
   _basis.alpha = RUHE;
   _basis.userInteractionEnabled = NO;
   [self addSubview:_basis];
-  _knopf = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 56, 56)];
-  _knopf.layer.cornerRadius = 28;
-  _knopf.backgroundColor = UIColor.whiteColor;
+  if (UIImage* b = TastenBild(@"stick", 64))
+    _knopf = [[UIImageView alloc] initWithImage:b];
+  else
+  {
+    _knopf = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 56, 56)];
+    _knopf.layer.cornerRadius = 28;
+    _knopf.backgroundColor = UIColor.whiteColor;
+  }
   _knopf.alpha = RUHE;
   _knopf.userInteractionEnabled = NO;
   [self addSubview:_knopf];
@@ -1193,6 +1212,42 @@ static constexpr CGFloat RUHE = 0.4, GEDRUECKT = 0.85, STICK_RADIUS = 60;
   [self taste:TOUCH_LINKS bild:@"left" text:@"←" groesse:42];
   [self taste:TOUCH_RECHTS bild:@"right" text:@"→" groesse:42];
   return self;
+}
+
+// Lenken wie ein Lenkrad: Drehung um die Achse senkrecht zum Bildschirm. Schwerkraft in Bildschirm-Richtungen
+// umrechnen (Querformat links/rechts), 30° = voller Einschlag, 3° tote Zone
+- (void)neigenStarten
+{
+  _bewegung = [CMMotionManager new];
+  if (!_bewegung.deviceMotionAvailable)
+  {
+    _bewegung = nil;
+    return;
+  }
+  _bewegung.deviceMotionUpdateInterval = 1.0 / 60;
+  __weak TouchSteuerung* schwach = self;
+  [_bewegung startDeviceMotionUpdatesToQueue:NSOperationQueue.mainQueue
+                                 withHandler:^(CMDeviceMotion* m, NSError*) {
+                                   if (m)
+                                     [schwach neigen:m.gravity];
+                                 }];
+}
+
+- (void)neigen:(CMAcceleration)g
+{
+  const bool links = self.window.windowScene.interfaceOrientation == UIInterfaceOrientationLandscapeLeft;
+  // Querformat links: rechts = +y, unten = +x des Geräts; Querformat rechts umgekehrt
+  const double rechts = links ? g.y : -g.y, unten = links ? g.x : -g.x;
+  double winkel = std::atan2(rechts, unten) * 180 / M_PI;
+  constexpr double tot = 3, voll = 30;
+  winkel = std::abs(winkel) < tot ? 0 : winkel - std::copysign(tot, winkel);
+  const float x = float(std::clamp(winkel / (voll - tot), -1.0, 1.0));
+  ciface::GCController::TouchSetzen(ciface::GCController::TOUCH_STICK_X, x);
+}
+
+- (void)dealloc
+{
+  [_bewegung stopDeviceMotionUpdates];
 }
 
 - (UIView*)mit:(TouchTaste)t
@@ -1231,6 +1286,7 @@ static constexpr CGFloat RUHE = 0.4, GEDRUECKT = 0.85, STICK_RADIUS = 60;
   [self mit:TOUCH_RECHTS].center = CGPointMake(kreuz.x + 40, kreuz.y);
   if (!_stickTouch)
     _basis.center = _knopf.center = [self stickRuhe];
+  _basis.hidden = _knopf.hidden = _bewegung != nil;
 }
 
 // Taste unter dem Finger (etwas großzügiger als das Icon)
@@ -1276,7 +1332,7 @@ static constexpr CGFloat RUHE = 0.4, GEDRUECKT = 0.85, STICK_RADIUS = 60;
       [_belegt setObject:v forKey:t];
       [self druecken:v];
     }
-    else if (!_stickTouch && p.x < self.bounds.size.width / 2)
+    else if (!_bewegung && !_stickTouch && p.x < self.bounds.size.width / 2)
     {
       _stickTouch = t;
       _mitte = p;
@@ -1463,7 +1519,7 @@ static constexpr CGFloat RUHE = 0.4, GEDRUECKT = 0.85, STICK_RADIUS = 60;
 #if !TARGET_OS_TV
   if (touch)
   {
-    TouchSteuerung* t = [[TouchSteuerung alloc] initWithFrame:self.view.bounds];
+    TouchSteuerung* t = [[TouchSteuerung alloc] initWithFrame:self.view.bounds neigen:einst.lenkung == 1];
     t.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self.view addSubview:t];
     if (_leistung)

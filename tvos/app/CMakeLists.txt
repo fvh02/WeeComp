@@ -21,6 +21,10 @@ target_link_libraries(wiirecomp-tvos PRIVATE
   "-framework CoreFoundation"
   "-framework Foundation"
 )
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  # Lenken durch Neigen (Touch-Steuerung auf dem iPhone)
+  target_link_libraries(wiirecomp-tvos PRIVATE "-framework CoreMotion")
+endif()
 if(NOT WIIRECOMP_GEN_DIR)
   # ohne erzeugten Code: Tabelle darf fehlen (AOT aus)
   target_link_options(wiirecomp-tvos PRIVATE "-Wl,-U,_wiirecomp_table")
