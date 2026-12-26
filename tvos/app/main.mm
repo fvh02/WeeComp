@@ -42,6 +42,7 @@
 #include "Core/IOS/USB/Bluetooth/BTEmu.h"
 #include "Core/IOS/USB/Bluetooth/WiimoteDevice.h"
 #include "Core/WiiUtils.h"
+#include "Core/WiiRecomp/tvos/GCController.h"
 #include "Common/FileUtil.h"
 #include "VideoCommon/GXPipelineTypes.h"
 #include <set>
@@ -81,6 +82,7 @@ struct Einstellungen
   bool fps, aot;
   NSInteger leistung;  // 0 aus, 1 kurz, 2 ausführlich
   NSString* bruecke;  // Rechnername der Wiimote-Brücke
+  NSInteger eingabe;  // 0 Controller, 1 Touch (nur iPhone/iPad, für die GameCube-Steuerung)
 
   static Einstellungen Laden()
   {
@@ -92,10 +94,11 @@ struct Einstellungen
                               [plist isEqualToString:@"dolphinbar"] && STEUERUNGEN > STEUERUNG_DOLPHINBAR ? STEUERUNG_DOLPHINBAR :
                                                                                                            STEUERUNG_GC;
     [d registerDefaults:@{@"steuerung": @(vorgabe), @"aufloesung": @1, @"seiten": @0, @"fps": @NO, @"aot": @YES, @"leistung": @NO,
-                          @"bruecke": BRUECKE_VORGABE}];
+                          @"bruecke": BRUECKE_VORGABE,
+                          @"eingabe": @(TARGET_OS_TV ? 0 : UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone)}];
     return {[d integerForKey:@"steuerung"], [d integerForKey:@"aufloesung"], [d integerForKey:@"seiten"],
             (bool)[d boolForKey:@"fps"], (bool)[d boolForKey:@"aot"], [d integerForKey:@"leistung"],
-            [d stringForKey:@"bruecke"]};
+            [d stringForKey:@"bruecke"], [d integerForKey:@"eingabe"]};
   }
   void Speichern() const
   {
@@ -107,6 +110,7 @@ struct Einstellungen
     [d setBool:aot forKey:@"aot"];
     [d setInteger:leistung forKey:@"leistung"];
     [d setObject:bruecke forKey:@"bruecke"];
+    [d setInteger:eingabe forKey:@"eingabe"];
   }
 };
 
@@ -251,7 +255,7 @@ static NSString* Belegung(NSInteger steuerung, const Taste& t)
 }
 
 // Controller-Belegung bei jedem Start passend zur Einstellung schreiben
-static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
+static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung, bool touch)
 {
   const std::string cfg = user_dir + "/Config";
   mkdir(user_dir.c_str(), 0755);
@@ -269,7 +273,20 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
     std::ofstream f(cfg + "/GCPadNew.ini");
     for (int i = 1; i <= 4; ++i)
     {
-      f << "[GCPad" << i << "]\nDevice = GCController/" << i - 1 << "/Gamepad\n";
+      if (i == 1 && touch)
+      {
+        // Touch-Steuerung: feste Belegung (Bildschirm-Tasten in TouchSteuerung)
+        f << "[GCPad1]\nDevice = GCController/0/Touch\n"
+          << "Buttons/A = `Touch A`\nButtons/B = `Touch B`\nButtons/X = `Touch X`\nButtons/Y = `Touch Y`\n"
+          << "Buttons/Z = `Touch Z`\nButtons/Start = `Touch Start`\n"
+          << "Triggers/L = `Touch L`\nTriggers/L-Analog = `Touch L`\nTriggers/R = `Touch R`\nTriggers/R-Analog = `Touch R`\n"
+          << "Main Stick/Up = `Touch Stick Y+`\nMain Stick/Down = `Touch Stick Y-`\n"
+          << "Main Stick/Left = `Touch Stick X-`\nMain Stick/Right = `Touch Stick X+`\n"
+          << "D-Pad/Up = `Touch Up`\nD-Pad/Down = `Touch Down`\nD-Pad/Left = `Touch Left`\nD-Pad/Right = `Touch Right`\n";
+        continue;
+      }
+      // mit Touch-Steuerung ist der erste Controller Spieler 2
+      f << "[GCPad" << i << "]\nDevice = GCController/" << i - 1 - (touch ? 1 : 0) << "/Gamepad\n";
       tasten(f, STEUERUNG_GC);
     }
   }
@@ -301,6 +318,36 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
       f << "Source = " << (steuerung == STEUERUNG_ECHT ? 2 : 0) << "\n";
   }
   f << "[BalanceBoard]\nSource = 0\n";
+}
+
+// Tasten-Icons aus Sys/Touch/<name>.png (Pixel-Icons, liegen nur im Bausatz, nicht im Repo); scharf vergrößert
+static UIImage* TastenBild(NSString* name, CGFloat hoehe)
+{
+  static NSMutableDictionary<NSString*, UIImage*>* zwischen = [NSMutableDictionary dictionary];
+  NSString* schluessel = [NSString stringWithFormat:@"%@@%.0f", name, hoehe];
+  if (UIImage* b = zwischen[schluessel])
+    return b;
+  NSString* pfad = [NSBundle.mainBundle.resourcePath
+      stringByAppendingPathComponent:[NSString stringWithFormat:@"Sys/Touch/%@.png", name]];
+  UIImage* roh = [UIImage imageWithContentsOfFile:pfad];
+  if (!roh)
+    return nil;
+  const CGSize g = CGSizeMake(roh.size.width * hoehe / roh.size.height, hoehe);
+  UIImage* b = [[[UIGraphicsImageRenderer alloc] initWithSize:g] imageWithActions:^(UIGraphicsImageRendererContext* k) {
+    CGContextSetInterpolationQuality(k.CGContext, kCGInterpolationNone);
+    [roh drawInRect:CGRectMake(0, 0, g.width, g.height)];
+  }];
+  zwischen[schluessel] = b;
+  return b;
+}
+// Controller-Eingang → Icon (PlayStation-Bezeichnungen; Xbox/Switch-Controller liegen gleich)
+static NSString* EingangsBild(NSString* ausdruck)
+{
+  NSDictionary* bilder = @{@"`Button A`": @"cross", @"`Button B`": @"circle", @"`Button X`": @"square",
+                           @"`Button Y`": @"triangle", @"`Shoulder L`": @"l1", @"`Shoulder R`": @"r1",
+                           @"`Trigger L`": @"l2", @"`Trigger R`": @"r2", @"`Menu`": @"options", @"`Options`": @"share",
+                           @"`Pad Up`": @"up", @"`Pad Down`": @"down", @"`Pad Left`": @"left", @"`Pad Right`": @"right"};
+  return bilder[ausdruck];
 }
 
 // Auswahlliste mit Häkchen; Auswählen meldet den Index und geht zurück
@@ -380,7 +427,12 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung)
   {
     const Taste& t = Tasten(_steuerung)[ip.row];
     c.textLabel.text = @(t.name);
-    c.detailTextLabel.text = AusdruckAnzeige(Belegung(_steuerung, t));
+    NSString* ausdruck = Belegung(_steuerung, t);
+    UIImage* bild = EingangsBild(ausdruck) ? TastenBild(EingangsBild(ausdruck), 30) : nil;
+    if (bild)
+      c.accessoryView = [[UIImageView alloc] initWithImage:bild];
+    else
+      c.detailTextLabel.text = AusdruckAnzeige(ausdruck);
   }
   return c;
 }
@@ -543,7 +595,7 @@ NSString* SpielPfad(void)
 
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
 {
-  return (NSInteger[]){1, 2, 4, 2, 1}[section];
+  return (NSInteger[]){1, TARGET_OS_TV ? 2 : 3, 4, 2, 1}[section];
 }
 
 - (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section
@@ -576,6 +628,11 @@ NSString* SpielPfad(void)
       titel = @"Button mapping";
       c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     }
+    break;
+  case 12:
+    titel = @"Input";
+    wert = _e.eingabe ? @"Touch" : @"Controller";
+    c.imageView.image = TastenBild(_e.eingabe ? @"tap" : @"ps", 30);
     break;
   case 20:
     titel = @"Resolution";
@@ -655,6 +712,7 @@ NSString* SpielPfad(void)
   case 40:
     [self.navigationController pushViewController:MiiListeErstellen() animated:YES];
     return;
+  case 12: _e.eingabe = !_e.eingabe; break;
   case 20: _e.aufloesung = _e.aufloesung % 3 + 1; break;
   case 21: _e.seiten = (_e.seiten + 1) % 3; break;
   case 22: _e.fps = !_e.fps; break;
@@ -1058,6 +1116,231 @@ static void WiimotesAbgleichen()
   }
 }
 
+#if !TARGET_OS_TV
+// Touch-Steuerung: GameCube-Controller auf dem Bildschirm. Stick links (setzt sich unter den Daumen), A/B/X/Y rechts,
+// L/Z/R oben, Start oben in der Mitte, Steuerkreuz links. Icons halb durchsichtig; ohne Icons Kreise mit Buchstaben.
+using ciface::GCController::TouchTaste;
+@interface TouchSteuerung : UIView
+@end
+@implementation TouchSteuerung
+{
+  NSMutableArray<UIView*>* _tasten;  // tag = TouchTaste
+  UIView* _basis;
+  UIView* _knopf;
+  UITouch* _stickTouch;
+  CGPoint _mitte;
+  NSMapTable<UITouch*, UIView*>* _belegt;
+  UIImpactFeedbackGenerator* _haptik;
+}
+static constexpr CGFloat RUHE = 0.4, GEDRUECKT = 0.85, STICK_RADIUS = 60;
+
+- (UIView*)taste:(TouchTaste)t bild:(NSString*)bild text:(NSString*)text groesse:(CGFloat)g
+{
+  UIView* v;
+  if (UIImage* b = TastenBild(bild, g))
+    v = [[UIImageView alloc] initWithImage:b];
+  else
+  {
+    UILabel* l = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, g, g)];
+    l.text = text;
+    l.textAlignment = NSTextAlignmentCenter;
+    l.textColor = UIColor.whiteColor;
+    l.font = [UIFont systemFontOfSize:g * 0.4 weight:UIFontWeightBold];
+    l.layer.borderColor = UIColor.whiteColor.CGColor;
+    l.layer.borderWidth = 2;
+    l.layer.cornerRadius = g / 2;
+    v = l;
+  }
+  v.tag = t;
+  v.alpha = RUHE;
+  v.userInteractionEnabled = NO;
+  [self addSubview:v];
+  [_tasten addObject:v];
+  return v;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame
+{
+  self = [super initWithFrame:frame];
+  self.multipleTouchEnabled = YES;
+  _tasten = [NSMutableArray array];
+  _belegt = [NSMapTable strongToWeakObjectsMapTable];
+  _haptik = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+  using namespace ciface::GCController;
+  _basis = [[UIView alloc] initWithFrame:CGRectMake(0, 0, STICK_RADIUS * 2, STICK_RADIUS * 2)];
+  _basis.layer.cornerRadius = STICK_RADIUS;
+  _basis.layer.borderWidth = 3;
+  _basis.layer.borderColor = UIColor.whiteColor.CGColor;
+  _basis.alpha = RUHE;
+  _basis.userInteractionEnabled = NO;
+  [self addSubview:_basis];
+  _knopf = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 56, 56)];
+  _knopf.layer.cornerRadius = 28;
+  _knopf.backgroundColor = UIColor.whiteColor;
+  _knopf.alpha = RUHE;
+  _knopf.userInteractionEnabled = NO;
+  [self addSubview:_knopf];
+  [self taste:TOUCH_A bild:@"cross" text:@"A" groesse:76];
+  [self taste:TOUCH_B bild:@"circle" text:@"B" groesse:56];
+  [self taste:TOUCH_X bild:@"square" text:@"X" groesse:56];
+  [self taste:TOUCH_Y bild:@"triangle" text:@"Y" groesse:56];
+  [self taste:TOUCH_L bild:@"l2" text:@"L" groesse:52];
+  [self taste:TOUCH_R bild:@"r2" text:@"R" groesse:52];
+  [self taste:TOUCH_Z bild:@"r1" text:@"Z" groesse:52];
+  [self taste:TOUCH_START bild:@"options" text:@"▶︎" groesse:44];
+  [self taste:TOUCH_HOCH bild:@"up" text:@"↑" groesse:42];
+  [self taste:TOUCH_RUNTER bild:@"down" text:@"↓" groesse:42];
+  [self taste:TOUCH_LINKS bild:@"left" text:@"←" groesse:42];
+  [self taste:TOUCH_RECHTS bild:@"right" text:@"→" groesse:42];
+  return self;
+}
+
+- (UIView*)mit:(TouchTaste)t
+{
+  for (UIView* v in _tasten)
+    if (v.tag == t)
+      return v;
+  return nil;
+}
+
+- (CGPoint)stickRuhe
+{
+  const UIEdgeInsets s = self.safeAreaInsets;
+  return CGPointMake(s.left + 150, self.bounds.size.height - s.bottom - 100);
+}
+
+- (void)layoutSubviews
+{
+  [super layoutSubviews];
+  using namespace ciface::GCController;
+  const CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
+  const UIEdgeInsets s = self.safeAreaInsets;
+  const CGPoint a = CGPointMake(w - s.right - 110, h - s.bottom - 100);
+  [self mit:TOUCH_A].center = a;
+  [self mit:TOUCH_B].center = CGPointMake(a.x - 78, a.y + 38);
+  [self mit:TOUCH_X].center = CGPointMake(a.x + 72, a.y - 12);
+  [self mit:TOUCH_Y].center = CGPointMake(a.x - 14, a.y - 76);
+  [self mit:TOUCH_L].center = CGPointMake(s.left + 60, s.top + 40);
+  [self mit:TOUCH_R].center = CGPointMake(w - s.right - 60, s.top + 40);
+  [self mit:TOUCH_Z].center = CGPointMake(w - s.right - 140, s.top + 40);
+  [self mit:TOUCH_START].center = CGPointMake(w / 2, s.top + 30);
+  const CGPoint kreuz = CGPointMake(s.left + 70, h / 2 - 20);
+  [self mit:TOUCH_HOCH].center = CGPointMake(kreuz.x, kreuz.y - 40);
+  [self mit:TOUCH_RUNTER].center = CGPointMake(kreuz.x, kreuz.y + 40);
+  [self mit:TOUCH_LINKS].center = CGPointMake(kreuz.x - 40, kreuz.y);
+  [self mit:TOUCH_RECHTS].center = CGPointMake(kreuz.x + 40, kreuz.y);
+  if (!_stickTouch)
+    _basis.center = _knopf.center = [self stickRuhe];
+}
+
+// Taste unter dem Finger (etwas großzügiger als das Icon)
+- (UIView*)tasteBei:(CGPoint)p
+{
+  for (UIView* v in _tasten)
+    if (CGRectContainsPoint(CGRectInset(v.frame, -10, -10), p))
+      return v;
+  return nil;
+}
+
+- (void)druecken:(UIView*)v
+{
+  ciface::GCController::TouchSetzen(TouchTaste(v.tag), 1.f);
+  v.alpha = GEDRUECKT;
+  [_haptik impactOccurred];
+}
+
+- (void)loslassen:(UIView*)v
+{
+  ciface::GCController::TouchSetzen(TouchTaste(v.tag), 0.f);
+  v.alpha = RUHE;
+}
+
+- (void)stick:(CGPoint)p
+{
+  CGFloat dx = (p.x - _mitte.x) / STICK_RADIUS, dy = (p.y - _mitte.y) / STICK_RADIUS;
+  const CGFloat laenge = std::hypot(dx, dy);
+  if (laenge > 1)
+    dx /= laenge, dy /= laenge;
+  ciface::GCController::TouchSetzen(ciface::GCController::TOUCH_STICK_X, float(dx));
+  ciface::GCController::TouchSetzen(ciface::GCController::TOUCH_STICK_Y, float(-dy));
+  _knopf.center = CGPointMake(_mitte.x + dx * STICK_RADIUS, _mitte.y + dy * STICK_RADIUS);
+}
+
+- (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
+{
+  for (UITouch* t in touches)
+  {
+    const CGPoint p = [t locationInView:self];
+    if (UIView* v = [self tasteBei:p])
+    {
+      [_belegt setObject:v forKey:t];
+      [self druecken:v];
+    }
+    else if (!_stickTouch && p.x < self.bounds.size.width / 2)
+    {
+      _stickTouch = t;
+      _mitte = p;
+      _basis.center = p;
+      _basis.alpha = _knopf.alpha = GEDRUECKT;
+      [self stick:p];
+    }
+  }
+}
+
+- (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
+{
+  for (UITouch* t in touches)
+  {
+    const CGPoint p = [t locationInView:self];
+    if (t == _stickTouch)
+    {
+      [self stick:p];
+      continue;
+    }
+    // Finger rutscht auf eine andere Taste (z. B. von A nach B)
+    UIView* alt = [_belegt objectForKey:t];
+    UIView* neu = [self tasteBei:p];
+    if (alt == neu)
+      continue;
+    if (alt)
+      [self loslassen:alt];
+    if (neu)
+    {
+      [_belegt setObject:neu forKey:t];
+      [self druecken:neu];
+    }
+    else
+      [_belegt removeObjectForKey:t];
+  }
+}
+
+- (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
+{
+  for (UITouch* t in touches)
+  {
+    if (t == _stickTouch)
+    {
+      _stickTouch = nil;
+      ciface::GCController::TouchSetzen(ciface::GCController::TOUCH_STICK_X, 0.f);
+      ciface::GCController::TouchSetzen(ciface::GCController::TOUCH_STICK_Y, 0.f);
+      _basis.center = _knopf.center = [self stickRuhe];
+      _basis.alpha = _knopf.alpha = RUHE;
+    }
+    else if (UIView* v = [_belegt objectForKey:t])
+    {
+      [self loslassen:v];
+      [_belegt removeObjectForKey:t];
+    }
+  }
+}
+
+- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
+{
+  [self touchesEnded:touches withEvent:event];
+}
+@end
+#endif
+
 @interface SpielController : GCEventViewController
 @end
 
@@ -1175,7 +1458,18 @@ static void WiimotesAbgleichen()
   wsi.render_surface = (__bridge void*)layer;
   wsi.render_surface_scale = self.view.contentScaleFactor;
 
-  SchreibeBelegung(user_dir, einst.steuerung);
+  const bool touch = !TARGET_OS_TV && einst.eingabe == 1 && einst.steuerung == STEUERUNG_GC;
+  SchreibeBelegung(user_dir, einst.steuerung, touch);
+#if !TARGET_OS_TV
+  if (touch)
+  {
+    TouchSteuerung* t = [[TouchSteuerung alloc] initWithFrame:self.view.bounds];
+    t.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.view addSubview:t];
+    if (_leistung)
+      [self.view bringSubviewToFront:_leistung];
+  }
+#endif
   MiisWiederherstellen();
   Common::RegisterMsgAlertHandler(DolphinMeldung);
   WiimoteReal::NetzBrueckeSetzen(einst.steuerung == STEUERUNG_ECHT ? std::string(einst.bruecke.UTF8String) : "");

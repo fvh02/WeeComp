@@ -121,6 +121,27 @@ private:
   std::function<float()> m_lesen;
 };
 
+std::atomic<float> g_touch[TOUCH_ANZAHL];
+
+class TouchDevice final : public Core::Device
+{
+public:
+  TouchDevice()
+  {
+    static const char* const namen[] = {"Touch A", "Touch B", "Touch X", "Touch Y", "Touch L", "Touch R",
+                                        "Touch Z", "Touch Start", "Touch Up", "Touch Down", "Touch Left",
+                                        "Touch Right"};
+    for (int i = 0; i < TOUCH_STICK_X; ++i)
+      AddInput(new EingabeFunktion(namen[i], [i] { return g_touch[i].load(); }));
+    AddInput(new EingabeFunktion("Touch Stick X+", [] { return g_touch[TOUCH_STICK_X].load(); }));
+    AddInput(new EingabeFunktion("Touch Stick X-", [] { return -g_touch[TOUCH_STICK_X].load(); }));
+    AddInput(new EingabeFunktion("Touch Stick Y+", [] { return g_touch[TOUCH_STICK_Y].load(); }));
+    AddInput(new EingabeFunktion("Touch Stick Y-", [] { return -g_touch[TOUCH_STICK_Y].load(); }));
+  }
+  std::string GetName() const override { return "Touch"; }
+  std::string GetSource() const override { return "GCController"; }
+};
+
 class DolphinBarDevice final : public Core::Device
 {
 public:
@@ -200,6 +221,7 @@ public:
     }
 #if !TARGET_OS_TV
     GetControllerInterface().AddDevice(std::make_shared<DolphinBarDevice>());
+    GetControllerInterface().AddDevice(std::make_shared<TouchDevice>());
 #endif
   }
 
@@ -209,6 +231,13 @@ private:
   NSMutableArray* m_weitere = [NSMutableArray array];
 };
 }  // namespace
+
+void TouchSetzen(TouchTaste taste, float wert)
+{
+#if !TARGET_OS_TV
+  g_touch[taste] = wert;
+#endif
+}
 
 std::unique_ptr<ciface::InputBackend> CreateInputBackend(ControllerInterface* controller_interface)
 {
