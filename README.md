@@ -163,3 +163,5 @@ Output: `dist/`. PGO profiles: `profile/` (see [PGO profile](#pgo-profile)).
 ## License
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). Third-party components: [THIRD_PARTY.md](THIRD_PARTY.md).
+
+Button icons in the app: [PS4 Pixel Controller Buttons FREE](https://narehop.itch.io/ps4-controller-buttons-free) by Narehop.
