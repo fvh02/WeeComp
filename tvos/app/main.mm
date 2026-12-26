@@ -326,7 +326,7 @@ static void SchreibeBelegung(const std::string& user_dir, NSInteger steuerung, b
   f << "[BalanceBoard]\nSource = 0\n";
 }
 
-// Tasten-Icons aus Sys/Touch/<name>.png (Pixel-Icons, liegen nur im Bausatz, nicht im Repo); scharf vergrößert
+// Tasten-Icons aus Sys/Touch/<name>.png (Narehop-Pixel-Icons aus tvos/app/touch, siehe THIRD_PARTY.md); scharf vergrößert
 static UIImage* TastenBild(NSString* name, CGFloat hoehe)
 {
   static NSMutableDictionary<NSString*, UIImage*>* zwischen = [NSMutableDictionary dictionary];
@@ -1129,7 +1129,7 @@ static void WiimotesAbgleichen()
 
 #if !TARGET_OS_TV
 // Touch-Steuerung: GameCube-Controller auf dem Bildschirm. Stick links (setzt sich unter den Daumen), A/B/X/Y rechts,
-// L/Z/R oben, Start oben in der Mitte, Steuerkreuz links. Icons halb durchsichtig; ohne Icons Kreise mit Buchstaben.
+// L/Z oben, R (Driften) links, Start oben in der Mitte, Steuerkreuz links. Icons halb durchsichtig; ohne Icons Kreise mit Buchstaben.
 using ciface::GCController::TouchTaste;
 @interface TouchSteuerung : UIView
 @end
@@ -1204,7 +1204,8 @@ static constexpr CGFloat RUHE = 0.4, GEDRUECKT = 0.85, STICK_RADIUS = 60;
   [self taste:TOUCH_X bild:@"square" text:@"X" groesse:56];
   [self taste:TOUCH_Y bild:@"triangle" text:@"Y" groesse:56];
   [self taste:TOUCH_L bild:@"l2" text:@"L" groesse:52];
-  [self taste:TOUCH_R bild:@"r2" text:@"R" groesse:52];
+  // R = Driften: links, beim Neigen groß unter dem linken Daumen
+  [self taste:TOUCH_R bild:@"r2" text:@"R" groesse:neigen ? 76 : 52];
   [self taste:TOUCH_Z bild:@"r1" text:@"Z" groesse:52];
   [self taste:TOUCH_START bild:@"options" text:@"▶︎" groesse:44];
   [self taste:TOUCH_HOCH bild:@"up" text:@"↑" groesse:42];
@@ -1276,7 +1277,7 @@ static constexpr CGFloat RUHE = 0.4, GEDRUECKT = 0.85, STICK_RADIUS = 60;
   [self mit:TOUCH_X].center = CGPointMake(a.x + 72, a.y - 12);
   [self mit:TOUCH_Y].center = CGPointMake(a.x - 14, a.y - 76);
   [self mit:TOUCH_L].center = CGPointMake(s.left + 60, s.top + 40);
-  [self mit:TOUCH_R].center = CGPointMake(w - s.right - 60, s.top + 40);
+  [self mit:TOUCH_R].center = _bewegung ? CGPointMake(s.left + 130, h - s.bottom - 80) : CGPointMake(s.left + 140, s.top + 40);
   [self mit:TOUCH_Z].center = CGPointMake(w - s.right - 140, s.top + 40);
   [self mit:TOUCH_START].center = CGPointMake(w / 2, s.top + 30);
   const CGPoint kreuz = CGPointMake(s.left + 70, h / 2 - 20);

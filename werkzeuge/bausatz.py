@@ -81,6 +81,8 @@ flags = [f.replace(PGO_PFAD, "{PROFIL}") for f in flags]
 
 shutil.copytree(D / "Data/Sys", aus / "Sys",
                 ignore=shutil.ignore_patterns("Themes", "Resources/Flags*", "wiitdb-*.txt"))
+# Tasten-Icons für Touch-Steuerung und Tastenbelegung (Narehop, siehe THIRD_PARTY.md)
+shutil.copytree(R / "tvos/app/touch", aus / "Sys/Touch")
 shutil.copy2(R / "runtime/InterpInline.namen", aus / "InterpInline.namen")
 shutil.copy2(R / ("tvos/app/Info-ios.plist" if PLATTFORM == "ios" else "tvos/app/Info.plist"), aus / "Info.plist")
 shutil.copy2(R / "werkzeuge/vorlage.car", aus / "vorlage.car")

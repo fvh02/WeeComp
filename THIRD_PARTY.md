@@ -36,12 +36,21 @@ It contains or uses:
 | software.sslmate.com/src/go-pkcs12 | BSD-3-Clause | via go-ios |
 | golang.org/x/crypto, x/net, x/exp, x/time | BSD-3-Clause | crypto, networking |
 | pymobiledevice3 (github.com/doronz88/pymobiledevice3) | GPL-3.0 | reference for Apple TV pairing (protocol reimplemented) |
+| [PS4 Pixel Controller Buttons FREE](https://narehop.itch.io/ps4-controller-buttons-free) by Narehop | free for personal and professional use, see below | button icons in the app (touch controls, button mapping), cut from the pack into [`tvos/app/touch`](tvos/app/touch) |
 
 Downloaded by WeeComp on request (not included): LLVM/Clang (Apache-2.0 WITH LLVM-exception), rcodesign / apple-codesign
 (MPL-2.0), cover images from GameTDB (rights belong to their owners, private use only), seed PGO profiles
 (release [`seeds`](https://github.com/fvh02/WeeComp/releases/tag/seeds), same license as WeeComp).
 
 Not included and not redistributable: the tvOS SDK (part of Xcode).
+
+## PS4 Pixel Controller Buttons FREE
+
+By Narehop, [narehop.itch.io/ps4-controller-buttons-free](https://narehop.itch.io/ps4-controller-buttons-free). From the pack's readme:
+
+> You can freely use this material for both professional and personal use without any impediment or license. It's totally free. The only condition is that you leave a comment thanking the assets pack.
+
+The single icons in `tvos/app/touch` are cut unchanged from `PS4.png` and `PS4_swipes.png` of the pack.
 
 ## License texts
 
